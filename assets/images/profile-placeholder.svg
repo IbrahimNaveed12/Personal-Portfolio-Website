@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1000" viewBox="0 0 900 1000" role="img" aria-labelledby="title desc">
+<title id="title">MIN replaceable profile placeholder</title><desc id="desc">A geometric blue profile placeholder with MIN monogram, to be replaced with a real portrait.</desc>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f1f6ff"/><stop offset=".55" stop-color="#dceaff"/><stop offset="1" stop-color="#a9cbfa"/></linearGradient><linearGradient id="shape" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6ba7fb"/><stop offset="1" stop-color="#2f6fce"/></linearGradient></defs>
+<rect width="900" height="1000" fill="url(#g)"/>
+<circle cx="725" cy="180" r="210" fill="#fff" opacity=".22"/><circle cx="150" cy="830" r="250" fill="#fff" opacity=".18"/>
+<path d="M155 1000 C165 760 245 635 450 635 C655 635 735 760 745 1000Z" fill="url(#shape)" opacity=".9"/>
+<circle cx="450" cy="385" r="175" fill="#fff" opacity=".72"/><circle cx="450" cy="385" r="150" fill="#c5dcff"/>
+<path d="M353 392 C355 270 410 220 460 220 C540 220 574 300 553 402 C529 340 490 318 435 328 C400 333 375 360 353 392Z" fill="#7398c8" opacity=".75"/>
+<path d="M342 490 C374 448 407 432 450 432 C493 432 526 448 558 490 C525 551 492 580 450 580 C408 580 375 551 342 490Z" fill="#fff" opacity=".7"/>
+<rect x="285" y="760" width="330" height="125" rx="32" fill="#fff" opacity=".92"/>
+<text x="450" y="830" text-anchor="middle" fill="#286bca" font-family="Arial,sans-serif" font-size="66" font-weight="800" letter-spacing="-7">MIN.</text>
+<text x="450" y="865" text-anchor="middle" fill="#7386a1" font-family="Arial,sans-serif" font-size="15" font-weight="600" letter-spacing="4">PROFILE PLACEHOLDER</text>
+</svg>

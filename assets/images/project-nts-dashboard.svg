@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#111827"/><stop offset="1" stop-color="#17233a"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <rect x="62" y="62" width="1476" height="876" rx="28" fill="#f8fafc"/>
+  <rect x="62" y="62" width="238" height="876" rx="28" fill="#0f172a"/>
+  <rect x="274" y="62" width="26" height="876" fill="#0f172a"/>
+  <text x="112" y="122" fill="#fbbf24" font-family="Georgia,serif" font-size="31" font-weight="700">Pathway NAT</text>
+  <text x="112" y="154" fill="#94a3b8" font-family="monospace" font-size="12">PREPARATION PORTAL</text>
+  <g fill="#cbd5e1" font-family="Inter,Arial,sans-serif" font-size="18">
+    <rect x="88" y="198" width="186" height="52" rx="12" fill="#1e293b"/><text x="112" y="230" fill="#f8fafc" font-weight="700">Overview</text>
+    <text x="112" y="302">Practice MCQs</text><text x="112" y="360">Mock Tests</text><text x="112" y="418">Performance</text><text x="112" y="476">Bookmarks</text>
+  </g>
+  <circle cx="112" cy="842" r="24" fill="#fbbf24"/><text x="112" y="850" text-anchor="middle" fill="#422006" font-family="Arial" font-size="18" font-weight="700">SP</text>
+  <text x="148" y="838" fill="#f8fafc" font-family="Inter,Arial" font-size="16" font-weight="700">Sample Student</text>
+  <text x="148" y="862" fill="#64748b" font-family="Inter,Arial" font-size="12">NAT-ICS</text>
+
+  <text x="340" y="125" fill="#0f172a" font-family="Inter,Arial" font-size="28" font-weight="800">Good morning, Scholar</text>
+  <text x="340" y="158" fill="#64748b" font-family="Inter,Arial" font-size="15">NAT-ICS preparation overview</text>
+  <rect x="1335" y="102" width="150" height="46" rx="23" fill="#fef3c7"/><text x="1410" y="131" text-anchor="middle" fill="#92400e" font-family="monospace" font-size="13" font-weight="700">12 DAY STREAK</text>
+
+  <g>
+    <rect x="340" y="200" width="340" height="176" rx="18" fill="#fff" stroke="#e2e8f0"/>
+    <text x="366" y="236" fill="#64748b" font-family="Inter,Arial" font-size="14">Questions Solved</text>
+    <text x="366" y="294" fill="#0f172a" font-family="Inter,Arial" font-size="44" font-weight="800">1,284</text>
+    <rect x="366" y="326" width="288" height="8" rx="4" fill="#e2e8f0"/><rect x="366" y="326" width="214" height="8" rx="4" fill="url(#gold)"/>
+  </g>
+  <g>
+    <rect x="700" y="200" width="340" height="176" rx="18" fill="#fff" stroke="#e2e8f0"/>
+    <text x="726" y="236" fill="#64748b" font-family="Inter,Arial" font-size="14">Average Accuracy</text>
+    <text x="726" y="294" fill="#0f172a" font-family="Inter,Arial" font-size="44" font-weight="800">84%</text>
+    <text x="726" y="338" fill="#16a34a" font-family="Inter,Arial" font-size="14" font-weight="700">↑ 6% this week</text>
+  </g>
+  <g>
+    <rect x="1060" y="200" width="425" height="176" rx="18" fill="#fff" stroke="#e2e8f0"/>
+    <text x="1086" y="236" fill="#64748b" font-family="Inter,Arial" font-size="14">Upcoming Mock Test</text>
+    <text x="1086" y="280" fill="#0f172a" font-family="Inter,Arial" font-size="20" font-weight="800">NAT-ICS Full Length</text>
+    <text x="1086" y="314" fill="#64748b" font-family="Inter,Arial" font-size="14">Saturday · 10:00 AM</text>
+    <rect x="1285" y="250" width="174" height="62" rx="31" fill="#fbbf24"/><text x="1372" y="287" text-anchor="middle" fill="#422006" font-family="Inter,Arial" font-size="14" font-weight="800">START PREP</text>
+  </g>
+
+  <rect x="340" y="410" width="745" height="438" rx="18" fill="#fff" stroke="#e2e8f0"/>
+  <text x="366" y="452" fill="#0f172a" font-family="Inter,Arial" font-size="18" font-weight="800">Weekly Progress</text>
+  <g stroke="#e2e8f0"><line x1="366" y1="510" x2="1058" y2="510"/><line x1="366" y1="590" x2="1058" y2="590"/><line x1="366" y1="670" x2="1058" y2="670"/><line x1="366" y1="750" x2="1058" y2="750"/></g>
+  <polyline points="366,718 466,690 566,704 666,620 766,646 866,560 966,530 1058,548" fill="none" stroke="#3b82f6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#3b82f6"><circle cx="366" cy="718" r="7"/><circle cx="466" cy="690" r="7"/><circle cx="566" cy="704" r="7"/><circle cx="666" cy="620" r="7"/><circle cx="766" cy="646" r="7"/><circle cx="866" cy="560" r="7"/><circle cx="966" cy="530" r="7"/><circle cx="1058" cy="548" r="7"/></g>
+  <g fill="#94a3b8" font-family="Inter,Arial" font-size="12"><text x="366" y="806">MON</text><text x="466" y="806">TUE</text><text x="566" y="806">WED</text><text x="666" y="806">THU</text><text x="766" y="806">FRI</text><text x="866" y="806">SAT</text><text x="966" y="806">SUN</text></g>
+
+  <rect x="1105" y="410" width="380" height="438" rx="18" fill="#fff" stroke="#e2e8f0"/>
+  <text x="1131" y="452" fill="#0f172a" font-family="Inter,Arial" font-size="18" font-weight="800">Topic Strength</text>
+  <g font-family="Inter,Arial" font-size="14">
+    <text x="1131" y="510" fill="#64748b">Quantitative</text><rect x="1131" y="526" width="300" height="10" rx="5" fill="#e2e8f0"/><rect x="1131" y="526" width="258" height="10" rx="5" fill="#3b82f6"/>
+    <text x="1131" y="590" fill="#64748b">Verbal Ability</text><rect x="1131" y="606" width="300" height="10" rx="5" fill="#e2e8f0"/><rect x="1131" y="606" width="222" height="10" rx="5" fill="#f59e0b"/>
+    <text x="1131" y="670" fill="#64748b">Analytical</text><rect x="1131" y="686" width="300" height="10" rx="5" fill="#e2e8f0"/><rect x="1131" y="686" width="276" height="10" rx="5" fill="#10b981"/>
+  </g>
+</svg>
