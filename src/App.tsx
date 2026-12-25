@@ -1,12 +1,18 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Flip } from 'gsap/Flip';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import Lenis from 'lenis';
-import { ArrowDown, ArrowUpRight, Mail, Maximize2 } from 'lucide-react';
-import { SEED_PROFILE, type CertificationItem, type ProfileSeed } from './data/seed';
+import { ArrowDown, ArrowUpRight, Mail, Maximize2, Menu, X } from 'lucide-react';
+import {
+  SEED_PROFILE,
+  computeLiveStats,
+  isOfferLetterCert,
+  type CertificationItem,
+  type ProfileSeed,
+} from './data/seed';
 import { subscribePublicPortfolio } from './lib/portfolioService';
 import { CharacterField } from './components/CharacterField';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -27,6 +33,15 @@ gsap.registerPlugin(useGSAP, ScrollTrigger, Flip, SplitText);
 const THEME_STORAGE_KEY = 'ibrahim-theme';
 const HERO_SESSION_KEY = 'ibrahim-print-played';
 
+const NAV_ITEMS: { id: string; label: string }[] = [
+  { id: 'projects', label: 'Projects' },
+  { id: 'experience', label: 'Experience' },
+  { id: 'about', label: 'About Me' },
+  { id: 'education', label: 'Education' },
+  { id: 'certifications', label: 'Certifications' },
+  { id: 'contact', label: 'Contact' },
+];
+
 function getInitialIsDark(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -39,13 +54,26 @@ function getInitialIsDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
+/** Wraps hyphenated terms like "full-stack" so headlines never split mid-word. */
+function renderHeadline(headline: string): React.ReactNode {
+  const parts = headline.split(/(full-stack)/gi);
+  return parts.map((part, idx) =>
+    /^full-stack$/i.test(part) ? (
+      <span key={idx} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
   const [isDark, setIsDark] = useState<boolean>(getInitialIsDark);
 
-  // Sync theme class, localStorage, and browser theme-color
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) {
@@ -59,7 +87,6 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Listen to OS theme preference changes when user hasn't saved a choice
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (e: MediaQueryListEvent) => {
@@ -74,7 +101,6 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Track client navigation (back/forward)
   useEffect(() => {
     const onPop = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPop);
@@ -101,7 +127,6 @@ export default function App() {
     });
   };
 
-  // Code-split /admin route
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return (
       <Suspense
@@ -120,7 +145,6 @@ export default function App() {
     );
   }
 
-  // Clean 404 route for unmatched paths
   if (pathname !== '/' && pathname !== '/index.html') {
     return <NotFoundPage onGoHome={() => navigate('/')} />;
   }
@@ -142,6 +166,7 @@ function PublicPortfolio({
 
   const [profile, setProfile] = useState<ProfileSeed>(SEED_PROFILE);
   const [activeOfferCert, setActiveOfferCert] = useState<CertificationItem | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolledHeader, setScrolledHeader] = useState(false);
   const [skipTrigger, setSkipTrigger] = useState(0);
   const [showSkip, setShowSkip] = useState<boolean>(() => {
@@ -154,8 +179,17 @@ function PublicPortfolio({
     }
   });
 
-  const jamwahOfferCert =
-    profile.certifications.find((c) => c.id === 'cert-jamwah-offer' && c.published) ?? null;
+  const publishedExperience = useMemo(
+    () => profile.experience.filter((item) => item.published !== false),
+    [profile.experience]
+  );
+
+  const jamwahOfferCert = useMemo(
+    () => profile.certifications.find((c) => c.published && isOfferLetterCert(c)) ?? null,
+    [profile.certifications]
+  );
+
+  const liveStats = useMemo(() => computeLiveStats(profile), [profile]);
 
   // Live Firestore sync with instant seed fallback
   useEffect(() => {
@@ -176,10 +210,20 @@ function PublicPortfolio({
         const twDesc = document.querySelector('meta[name="twitter:description"]');
         if (twDesc) twDesc.setAttribute('content', updated.seoDescription);
       }
-      requestAnimationFrame(() => ScrollTrigger.refresh());
+      window.setTimeout(() => ScrollTrigger.refresh(), 80);
     });
     return unsubscribe;
   }, []);
+
+  // Dismiss mobile nav on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   // Honor direct hash links after mount/refresh
   useEffect(() => {
@@ -196,6 +240,13 @@ function PublicPortfolio({
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Refresh ScrollTrigger once all images finish loading
+  useEffect(() => {
+    const onLoad = () => ScrollTrigger.refresh();
+    window.addEventListener('load', onLoad);
+    return () => window.removeEventListener('load', onLoad);
+  }, []);
+
   // Drive Lenis smooth scrolling via gsap.ticker on fine-pointer devices; native momentum on touch
   useEffect(() => {
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -204,7 +255,7 @@ function PublicPortfolio({
     if (isReduced || isTouchOnly) return;
 
     const lenis = new Lenis({
-      duration: 1.05,
+      duration: 1.0,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       touchMultiplier: 1.2,
     });
@@ -263,11 +314,11 @@ function PublicPortfolio({
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         if (!playedThisSession && !midPageLoad) {
           gsap.from('.hero-copy-anim', {
-            y: 18,
+            y: 14,
             opacity: 0,
-            duration: 0.65,
-            stagger: 0.08,
-            delay: 0.55,
+            duration: 0.55,
+            stagger: 0.07,
+            delay: 0.45,
             ease: 'power3.out',
             clearProps: 'transform,opacity',
           });
@@ -279,7 +330,7 @@ function PublicPortfolio({
             heroHeading,
             { fontVariationSettings: "'wdth' 88" },
             {
-              fontVariationSettings: "'wdth' 118",
+              fontVariationSettings: "'wdth' 116",
               ease: 'none',
               scrollTrigger: {
                 trigger: heroRef.current,
@@ -297,7 +348,7 @@ function PublicPortfolio({
             heading,
             { fontVariationSettings: "'wdth' 78" },
             {
-              fontVariationSettings: "'wdth' 114",
+              fontVariationSettings: "'wdth' 112",
               ease: 'none',
               scrollTrigger: {
                 trigger: heading,
@@ -319,39 +370,12 @@ function PublicPortfolio({
               ease: 'none',
               scrollTrigger: {
                 trigger: rail.parentElement,
-                start: 'top 82%',
-                end: 'bottom 55%',
+                start: 'top 84%',
+                end: 'bottom 58%',
                 scrub: 0.35,
               },
             }
           );
-        });
-
-        const counterEls = gsap.utils.toArray<HTMLElement>('.fact-counter');
-        counterEls.forEach((el) => {
-          const target = Number(el.dataset.target || '0');
-          const suffix = el.dataset.suffix || '';
-          const startVal = target >= 1000 ? target - 16 : 0;
-          const obj = { val: startVal };
-
-          ScrollTrigger.create({
-            trigger: el,
-            start: 'top 90%',
-            once: true,
-            onEnter: () => {
-              gsap.to(obj, {
-                val: target,
-                duration: target >= 1000 ? 0.85 : 0.9,
-                ease: 'power2.out',
-                onUpdate: () => {
-                  el.textContent = `${Math.round(obj.val)}${suffix}`;
-                },
-                onComplete: () => {
-                  el.textContent = `${target}${suffix}`;
-                },
-              });
-            },
-          });
         });
       });
 
@@ -370,6 +394,7 @@ function PublicPortfolio({
 
   const handleSmoothAnchor = (e: React.MouseEvent<HTMLElement>, targetId: string) => {
     e.preventDefault();
+    setMobileMenuOpen(false);
     const el = document.getElementById(targetId);
     if (!el) return;
     window.history.replaceState(null, '', targetId === 'top' ? '/' : `#${targetId}`);
@@ -388,65 +413,76 @@ function PublicPortfolio({
   return (
     <div ref={rootRef} className="min-h-[100svh] bg-[var(--paper)] text-[var(--ink)]">
       <header
-        className={`fixed top-0 inset-x-0 z-40 h-14 sm:h-16 px-safe flex items-center justify-between gap-8 transition-colors duration-200 ${
-          scrolledHeader
-            ? 'bg-[var(--paper)] border-b border-[var(--rule)]'
-            : 'bg-transparent border-b border-transparent'
+        className={`fixed top-0 inset-x-0 z-40 h-14 sm:h-16 px-safe flex items-center justify-between gap-4 transition-colors duration-200 ${
+          scrolledHeader || mobileMenuOpen
+            ? 'bg-[var(--paper)] border-b border-[var(--rule-strong)]'
+            : 'bg-[var(--paper)]/90 border-b border-transparent'
         }`}
       >
         <a
           href="#top"
           onClick={(e) => handleSmoothAnchor(e, 'top')}
-          className="font-display font-bold text-base sm:text-lg tracking-tight text-[var(--ink)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
+          className="font-display font-bold text-base sm:text-lg tracking-tight text-[var(--ink)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center"
         >
           Ibrahim Naveed
         </a>
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-[var(--ink-muted)]"
+          className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-[var(--ink-muted)]"
         >
-          <a
-            href="#about"
-            onClick={(e) => handleSmoothAnchor(e, 'about')}
-            className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
-          >
-            About Me
-          </a>
-          <a
-            href="#experience"
-            onClick={(e) => handleSmoothAnchor(e, 'experience')}
-            className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
-          >
-            Experience
-          </a>
-          <a
-            href="#education"
-            onClick={(e) => handleSmoothAnchor(e, 'education')}
-            className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
-          >
-            Education
-          </a>
-          <a
-            href="#certifications"
-            onClick={(e) => handleSmoothAnchor(e, 'certifications')}
-            className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
-          >
-            Certifications
-          </a>
-          <a
-            href="#projects"
-            onClick={(e) => handleSmoothAnchor(e, 'projects')}
-            className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
-          >
-            Projects
-          </a>
+          {NAV_ITEMS.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              onClick={(e) => handleSmoothAnchor(e, item.id)}
+              className="hover:text-[var(--ink)] hover:underline underline-offset-4 decoration-[var(--accent)] transition-colors whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center"
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="md:hidden tactile-btn inline-flex items-center justify-center w-11 h-11 border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer bg-transparent"
+          >
+            {mobileMenuOpen ? (
+              <X className="w-5 h-5" aria-hidden="true" />
+            ) : (
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            )}
+          </button>
         </div>
       </header>
+
+      {/* Mobile navigation drawer */}
+      {mobileMenuOpen && (
+        <div
+          id="mobile-nav-drawer"
+          className="md:hidden fixed inset-x-0 top-14 sm:top-16 z-30 bg-[var(--paper)] border-b-2 border-[var(--rule-strong)] px-safe py-4"
+        >
+          <nav aria-label="Mobile navigation" className="flex flex-col divide-y divide-[var(--rule)]">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => handleSmoothAnchor(e, item.id)}
+                className="min-h-[48px] flex items-center justify-between text-base font-medium text-[var(--ink)] hover:text-[var(--accent)]"
+              >
+                <span>{item.label}</span>
+                <ArrowUpRight className="w-4 h-4 text-[var(--ink-muted)]" aria-hidden="true" />
+              </a>
+            ))}
+          </nav>
+        </div>
+      )}
 
       <main id="top">
         {/* 1. HERO */}
@@ -470,10 +506,11 @@ function PublicPortfolio({
             onPrintComplete={() => setShowSkip(false)}
           />
 
+          {/* Above-the-fold copy lockup */}
           <div className="relative z-20 w-full max-w-[1360px] mx-auto px-safe pt-[46svh] sm:pt-[48svh] pb-10 sm:pb-14 lg:pb-16 pointer-events-none">
             <div className="border-t border-[var(--rule-strong)] pt-6 sm:pt-7 pointer-events-auto">
               <div className="hero-copy-anim flex flex-wrap items-center justify-between gap-3 mb-4">
-                <p className="text-xs sm:text-sm text-[var(--ink-muted)] tracking-[0.01em]">
+                <p className="text-xs sm:text-sm text-[var(--ink-muted)] tracking-[0.01em] leading-relaxed">
                   <span>{profile.name}</span>
                   <span aria-hidden="true" className="mx-2">·</span>
                   <span>{profile.location}</span>
@@ -485,7 +522,7 @@ function PublicPortfolio({
                   <button
                     type="button"
                     onClick={handleSkipPrint}
-                    className="tactile-btn text-xs font-medium text-[var(--accent)] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
+                    className="tactile-btn min-h-[36px] text-xs font-medium text-[var(--accent)] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Skip print
                   </button>
@@ -493,17 +530,17 @@ function PublicPortfolio({
               </div>
 
               <h1
-                className="hero-copy-anim hero-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.94] [text-wrap:balance] max-w-[18ch]"
+                className="hero-copy-anim hero-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.98] [text-wrap:balance] max-w-[19ch]"
                 style={{
-                  fontSize: 'clamp(2.35rem, 6vw, 5.2rem)',
+                  fontSize: 'clamp(1.95rem, 5.2vw, 4.45rem)',
                   fontVariationSettings: "'wdth' 88",
                 }}
               >
-                {profile.headline}
+                {renderHeadline(profile.headline)}
               </h1>
 
-              <div className="hero-copy-anim mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-end">
-                <div className="md:col-span-7 space-y-1.5">
+              <div className="hero-copy-anim mt-5 sm:mt-7 grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-end">
+                <div className="md:col-span-7 space-y-1">
                   <p className="text-base sm:text-lg font-medium text-[var(--ink)] leading-snug">
                     {profile.role}
                   </p>
@@ -516,7 +553,7 @@ function PublicPortfolio({
                   <MagneticAction
                     href="#projects"
                     onClick={(e) => handleSmoothAnchor(e, 'projects')}
-                    className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] whitespace-nowrap shrink-0"
                   >
                     <span>View projects</span>
                     <ArrowDown className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -525,7 +562,7 @@ function PublicPortfolio({
                   <MagneticAction
                     href="#contact"
                     onClick={(e) => handleSmoothAnchor(e, 'contact')}
-                    className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] bg-[var(--paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] bg-[var(--paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
                   >
                     <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Get in touch</span>
@@ -538,7 +575,154 @@ function PublicPortfolio({
 
         <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
 
-        {/* 2. ABOUT ME */}
+        {/* 2. PROJECTS — lead with shipped work */}
+        <ProjectsSection
+          featured={profile.featuredProjects}
+          moreWork={profile.moreWork}
+          surface="band"
+        />
+
+        <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
+
+        {/* 3. EXPERIENCE */}
+        <section
+          id="experience"
+          className="relative w-full bg-[var(--paper)] overflow-x-clip scroll-mt-16"
+        >
+          <div className="max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+              <div className="lg:col-span-4 space-y-3">
+                <h2
+                  className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
+                  style={{
+                    fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
+                    fontVariationSettings: "'wdth' 96",
+                  }}
+                >
+                  Experience
+                </h2>
+                <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[34ch]">
+                  Backend and full-stack web engineering deliverables.
+                </p>
+              </div>
+
+              <div className="lg:col-span-8 relative pl-5 min-[480px]:pl-7 sm:pl-9">
+                <div
+                  aria-hidden="true"
+                  className="absolute left-0 top-1 bottom-1 w-px bg-[var(--rule)]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="timeline-draw-line absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] origin-top"
+                />
+
+                <div className="space-y-10">
+                  {publishedExperience.map((item) => {
+                    const showJamwahLetter = item.id === 'jamwah-studios' && jamwahOfferCert;
+                    return (
+                      <article key={item.id} className="relative space-y-3">
+                        <span
+                          aria-hidden="true"
+                          className="absolute -left-[25px] min-[480px]:-left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
+                        />
+                        <div className="flex flex-col min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center gap-0.5 min-[480px]:gap-2 text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
+                          <span>{item.period}</span>
+                          <span aria-hidden="true" className="hidden min-[480px]:inline">·</span>
+                          <span>{item.mode}</span>
+                        </div>
+                        <h3 className="font-display font-bold text-2xl sm:text-3xl text-[var(--ink)] tracking-[-0.02em] leading-snug">
+                          {item.role}
+                          <span className="text-[var(--ink-muted)] font-normal"> — {item.company}</span>
+                        </h3>
+                        <p className="text-base sm:text-lg text-[var(--ink-muted)] leading-relaxed max-w-[60ch]">
+                          {item.summary}
+                        </p>
+
+                        {showJamwahLetter && (
+                          <div className="pt-4 max-w-[640px]">
+                            <div className="bg-[var(--band)] border border-[var(--rule-strong)] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6">
+                              <button
+                                type="button"
+                                onClick={() => setActiveOfferCert(jamwahOfferCert)}
+                                aria-label={`Open ${jamwahOfferCert.title}`}
+                                className="w-full max-w-[180px] sm:w-32 shrink-0 aspect-[800/1130] bg-white border border-[var(--rule)] p-1 overflow-hidden cursor-pointer focus-visible:outline-2"
+                              >
+                                {jamwahOfferCert.imageUrl ? (
+                                  <img
+                                    src={jamwahOfferCert.imageUrl}
+                                    alt={jamwahOfferCert.title}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    onLoad={() => ScrollTrigger.refresh()}
+                                    className="w-full h-full object-contain bg-white"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full p-3 flex flex-col justify-between border border-double border-[var(--rule)]">
+                                    <span className="text-[10px] font-code text-[var(--ink-muted)]">
+                                      LETTER
+                                    </span>
+                                    <span className="text-[11px] font-medium text-[var(--ink)]">
+                                      No image yet
+                                    </span>
+                                  </div>
+                                )}
+                              </button>
+
+                              <div className="flex-1 min-w-0 space-y-2.5">
+                                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+                                  {jamwahOfferCert.issuer}
+                                  {jamwahOfferCert.issuer && jamwahOfferCert.date && (
+                                    <span className="mx-1.5">·</span>
+                                  )}
+                                  {jamwahOfferCert.date}
+                                </p>
+                                <h4 className="font-display font-bold text-lg sm:text-xl text-[var(--ink)] leading-snug [text-wrap:balance]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveOfferCert(jamwahOfferCert)}
+                                    className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
+                                  >
+                                    {jamwahOfferCert.title}
+                                  </button>
+                                </h4>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveOfferCert(jamwahOfferCert)}
+                                    className="tactile-btn inline-flex items-center gap-1.5 min-h-[44px] px-4 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] bg-[var(--paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
+                                  >
+                                    <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>View full letter</span>
+                                  </button>
+
+                                  {jamwahOfferCert.verifyUrl && (
+                                    <a
+                                      href={jamwahOfferCert.verifyUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 min-h-[44px] text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
+                                    >
+                                      <span>Verify certificate</span>
+                                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
+
+        {/* 4. ABOUT ME — live auto-updating stats synced from Firestore */}
         <section
           id="about"
           className="relative w-full bg-[var(--band)] band-ledger overflow-x-clip scroll-mt-16"
@@ -565,7 +749,7 @@ function PublicPortfolio({
                   About Me
                 </h2>
 
-                <p className="text-lg sm:text-[1.24rem] text-[var(--ink)] leading-[1.65] max-w-[54ch]">
+                <p className="text-lg sm:text-[1.2rem] text-[var(--ink)] leading-[1.65] max-w-[54ch]">
                   {profile.about}
                 </p>
 
@@ -576,7 +760,7 @@ function PublicPortfolio({
                       href={link.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sm font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 min-h-[44px] text-sm font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 transition-colors whitespace-nowrap"
                     >
                       <span>{link.label}</span>
                       <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -622,12 +806,10 @@ function PublicPortfolio({
             </div>
 
             <div className="mt-16 sm:mt-20 pt-10 border-t border-[var(--rule-strong)] grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
-              {profile.facts.map((fact) => (
-                <div key={fact.label} className="space-y-1.5">
+              {liveStats.map((fact) => (
+                <div key={fact.key} className="space-y-1.5">
                   <div
-                    className="fact-counter font-display font-extrabold text-[var(--ink)] tabular-nums leading-none tracking-[-0.03em]"
-                    data-target={fact.value}
-                    data-suffix={fact.suffix}
+                    className="font-display font-extrabold text-[var(--ink)] tabular-nums leading-none tracking-[-0.03em]"
                     style={{ fontSize: 'clamp(2.2rem, 4.2vw, 3.6rem)' }}
                   >
                     {fact.value}
@@ -647,154 +829,12 @@ function PublicPortfolio({
 
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
 
-        {/* 3. EXPERIENCE */}
-        <section
-          id="experience"
-          className="relative w-full bg-[var(--paper)] overflow-x-clip scroll-mt-16"
-        >
-          <div className="max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-              <div className="lg:col-span-4 space-y-3">
-                <h2
-                  className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
-                  style={{
-                    fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
-                    fontVariationSettings: "'wdth' 96",
-                  }}
-                >
-                  Experience
-                </h2>
-                <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[34ch]">
-                  Backend and full-stack web engineering deliverables.
-                </p>
-              </div>
-
-              <div className="lg:col-span-8 relative pl-7 sm:pl-9">
-                <div
-                  aria-hidden="true"
-                  className="absolute left-0 top-1 bottom-1 w-px bg-[var(--rule)]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="timeline-draw-line absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] origin-top"
-                />
-
-                <div className="space-y-10">
-                  {profile.experience.map((item) => (
-                    <article key={item.id} className="relative space-y-3">
-                      <span
-                        aria-hidden="true"
-                        className="absolute -left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
-                      />
-                      <p className="text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
-                        <span>{item.period}</span>
-                        <span aria-hidden="true" className="mx-2">·</span>
-                        <span>{item.mode}</span>
-                      </p>
-                      <h3 className="font-display font-bold text-2xl sm:text-3xl text-[var(--ink)] tracking-[-0.02em]">
-                        {item.role}
-                        <span className="text-[var(--ink-muted)] font-normal"> — {item.company}</span>
-                      </h3>
-                      <p className="text-base sm:text-lg text-[var(--ink-muted)] leading-relaxed max-w-[60ch]">
-                        {item.summary}
-                      </p>
-
-                      {item.id === 'jamwah-studios' && jamwahOfferCert && (
-                        <div className="pt-4 max-w-[620px]">
-                          <div className="bg-[var(--band)] border border-[var(--rule-strong)] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6">
-                            <button
-                              type="button"
-                              onClick={() => setActiveOfferCert(jamwahOfferCert)}
-                              aria-label={`Open ${jamwahOfferCert.title}`}
-                              className="w-full max-w-[180px] sm:w-32 shrink-0 aspect-[800/1130] bg-white border border-[var(--rule)] p-1 overflow-hidden cursor-pointer focus-visible:outline-2"
-                            >
-                              {jamwahOfferCert.imageUrl ? (
-                                <img
-                                  src={jamwahOfferCert.imageUrl}
-                                  alt={jamwahOfferCert.title}
-                                  loading="lazy"
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-contain bg-white"
-                                />
-                              ) : (
-                                <div className="w-full h-full p-3 flex flex-col justify-between border border-double border-[var(--rule)]">
-                                  <span className="text-[10px] font-code text-[var(--ink-muted)]">
-                                    LETTER
-                                  </span>
-                                  <span className="text-[11px] font-medium text-[var(--ink)]">
-                                    No image yet
-                                  </span>
-                                </div>
-                              )}
-                            </button>
-
-                            <div className="flex-1 min-w-0 space-y-2.5">
-                              <p className="text-xs text-[var(--ink-muted)]">
-                                {jamwahOfferCert.issuer}
-                                {jamwahOfferCert.issuer && jamwahOfferCert.date && (
-                                  <span className="mx-1.5">·</span>
-                                )}
-                                {jamwahOfferCert.date}
-                              </p>
-                              <h4 className="font-display font-bold text-lg sm:text-xl text-[var(--ink)] leading-snug [text-wrap:balance]">
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveOfferCert(jamwahOfferCert)}
-                                  className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
-                                >
-                                  {jamwahOfferCert.title}
-                                </button>
-                              </h4>
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveOfferCert(jamwahOfferCert)}
-                                  className="tactile-btn inline-flex items-center gap-1.5 h-9 px-3.5 text-xs sm:text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] bg-[var(--paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
-                                >
-                                  <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  <span>View full letter</span>
-                                </button>
-
-                                {jamwahOfferCert.verifyUrl && (
-                                  <a
-                                    href={jamwahOfferCert.verifyUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
-                                  >
-                                    <span>Verify certificate</span>
-                                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  </a>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
-
-        {/* 4. EDUCATION */}
+        {/* 5. EDUCATION */}
         <section
           id="education"
-          className="relative w-full bg-[var(--band)] band-ledger overflow-x-clip scroll-mt-16"
+          className="relative w-full bg-[var(--paper)] overflow-x-clip scroll-mt-16"
         >
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-          />
-          <div className="relative z-10 max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
+          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
               <div className="lg:col-span-4 space-y-3">
                 <h2
@@ -811,7 +851,7 @@ function PublicPortfolio({
                 </p>
               </div>
 
-              <div className="lg:col-span-8 relative pl-7 sm:pl-9">
+              <div className="lg:col-span-8 relative pl-5 min-[480px]:pl-7 sm:pl-9">
                 <div
                   aria-hidden="true"
                   className="absolute left-0 top-1 bottom-1 w-px bg-[var(--rule)]"
@@ -826,17 +866,17 @@ function PublicPortfolio({
                     <article key={edu.id} className="relative space-y-1.5">
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
+                        className="absolute -left-[25px] min-[480px]:-left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
                       />
-                      <p className="text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
+                      <div className="flex flex-col min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center gap-0.5 min-[480px]:gap-2 text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
                         <span>{edu.period}</span>
                         {edu.status && (
                           <>
-                            <span aria-hidden="true" className="mx-2">·</span>
+                            <span aria-hidden="true" className="hidden min-[480px]:inline">·</span>
                             <span className="text-[var(--accent)] font-medium">{edu.status}</span>
                           </>
                         )}
-                      </p>
+                      </div>
                       <h3 className="font-display font-bold text-xl sm:text-2xl text-[var(--ink)] tracking-[-0.02em]">
                         {edu.degree}
                       </h3>
@@ -851,22 +891,13 @@ function PublicPortfolio({
           </div>
         </section>
 
-        <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
-
-        {/* 5. CERTIFICATIONS */}
-        <CertificationsSection
-          items={profile.certifications}
-          surface="paper"
-          excludeIds={jamwahOfferCert ? ['cert-jamwah-offer'] : []}
-        />
-
         <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
 
-        {/* 6. PROJECTS */}
-        <ProjectsSection
-          featured={profile.featuredProjects}
-          moreWork={profile.moreWork}
+        {/* 6. CERTIFICATIONS */}
+        <CertificationsSection
+          items={profile.certifications}
           surface="band"
+          excludeIds={jamwahOfferCert ? [jamwahOfferCert.id] : []}
         />
 
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
@@ -903,7 +934,7 @@ function PublicPortfolio({
                   Community
                 </h2>
                 <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[34ch]">
-                  Workshops, peer sessions and campus design contributions.
+                  Workshops, bootcamps and learning sessions.
                 </p>
               </div>
 
@@ -934,7 +965,7 @@ function PublicPortfolio({
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
       </main>
 
-      <footer className="bg-[var(--paper)] px-safe pt-8 pb-20 sm:pb-10">
+      <footer className="bg-[var(--paper)] px-safe pt-8 pb-24 sm:pb-20">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-[var(--ink-muted)]">
           <p>
             <span>© 2026 {profile.name}</span>
@@ -944,14 +975,14 @@ function PublicPortfolio({
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <a
               href={`mailto:${profile.email}`}
-              className="hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              className="min-h-[44px] inline-flex items-center hover:text-[var(--accent)] transition-colors whitespace-nowrap"
             >
               {profile.email}
             </a>
             <a
               href="#top"
               onClick={(e) => handleSmoothAnchor(e, 'top')}
-              className="hover:text-[var(--ink)] transition-colors whitespace-nowrap"
+              className="min-h-[44px] inline-flex items-center hover:text-[var(--ink)] transition-colors whitespace-nowrap"
             >
               Back to top
             </a>

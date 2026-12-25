@@ -76,6 +76,24 @@ export function subscribePublicPortfolio(
 
   const emit = () => {
     if (disposed) return;
+    const baseMoreWork = Array.isArray(latestSite.moreWork)
+      ? latestSite.moreWork
+      : SEED_PROFILE.moreWork;
+    const baseMoreIds = new Set(baseMoreWork.map((m) => m.id));
+    const extraNonFeatured =
+      latestProjects !== null
+        ? latestProjects
+            .filter((p) => !p.featured && !baseMoreIds.has(p.id))
+            .map((p) => ({
+              id: p.id,
+              title: p.title,
+              summary: p.summary,
+              liveUrl: p.liveUrl,
+              codeUrl: p.codeUrl,
+              published: p.published !== false,
+            }))
+        : [];
+
     const merged: ProfileSeed = {
       ...SEED_PROFILE,
       ...latestSite,
@@ -85,6 +103,7 @@ export function subscribePublicPortfolio(
               .filter((p) => p.featured)
               .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
           : SEED_PROFILE.featuredProjects,
+      moreWork: [...baseMoreWork, ...extraNonFeatured].filter((m) => m.published !== false),
       certifications:
         latestCerts !== null
           ? [...latestCerts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -242,15 +261,21 @@ export async function loadAdminData(): Promise<{
   projects: ProjectItem[];
   certifications: CertificationItem[];
   isEmptyDb: boolean;
+  lastSavedAt: string | null;
 }> {
   let siteExists = false;
   let siteData: Partial<ProfileSeed> = {};
+  let lastSavedAt: string | null = null;
 
   try {
     const snap = await getDoc(doc(db, 'siteContent', 'public'));
     if (snap.exists()) {
       siteExists = true;
-      siteData = snap.data() as Partial<ProfileSeed>;
+      const raw = snap.data();
+      siteData = raw as Partial<ProfileSeed>;
+      if (raw.updatedAt && typeof raw.updatedAt.toDate === 'function') {
+        lastSavedAt = raw.updatedAt.toDate().toISOString();
+      }
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, 'siteContent/public');
@@ -333,6 +358,7 @@ export async function loadAdminData(): Promise<{
     projects: projects.length > 0 ? projects : [],
     certifications: certifications.length > 0 ? certifications : [],
     isEmptyDb,
+    lastSavedAt,
   };
 }
 

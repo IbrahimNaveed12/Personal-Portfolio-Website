@@ -13,6 +13,7 @@ export interface ExperienceItem {
   mode: string;
   period: string;
   summary: string;
+  published?: boolean;
 }
 
 export type ProjectStatus = 'live' | 'in development' | 'publishing soon' | 'concept preview';
@@ -40,6 +41,7 @@ export interface MoreWorkItem {
   summary: string;
   liveUrl?: string;
   codeUrl?: string;
+  published?: boolean;
 }
 
 export interface CertificationItem {
@@ -91,11 +93,141 @@ export interface ProfileSeed {
   community: CommunityItem[];
   faqs: FaqItem[];
   facts: {
+    key?: 'featured' | 'repos' | 'credentials' | 'year';
     value: number;
     suffix: string;
     label: string;
     detail: string;
+    manualOverride?: boolean;
   }[];
+}
+
+export interface ComputedStat {
+  key: 'featured' | 'repos' | 'credentials' | 'year';
+  value: number;
+  suffix: string;
+  label: string;
+  detail: string;
+  autoValue: number;
+  autoDetail: string;
+  manualOverride: boolean;
+}
+
+export function isOfferLetterCert(cert: CertificationItem): boolean {
+  return (
+    cert.id === 'cert-jamwah-offer' ||
+    /\boffer\s+of\s+internship\b|\boffer\s+letter\b/i.test(cert.title)
+  );
+}
+
+/**
+ * Computes live portfolio stats directly from published content (with optional manual overrides).
+ */
+export function computeLiveStats(
+  profile: ProfileSeed,
+  allProjects?: ProjectItem[],
+  allCerts?: CertificationItem[]
+): ComputedStat[] {
+  const projectList = allProjects ?? profile.featuredProjects;
+  const certList = allCerts ?? profile.certifications;
+
+  const publishedFeatured = projectList.filter(
+    (p) => p.published !== false && p.featured !== false
+  ).length;
+
+  const featuredIds = new Set(
+    projectList.filter((p) => p.featured !== false).map((p) => p.id)
+  );
+  const publishedMoreWork = profile.moreWork.filter(
+    (m) => m.published !== false && !featuredIds.has(m.id)
+  ).length;
+  const publishedNonFeaturedProjects = allProjects
+    ? allProjects.filter((p) => p.published !== false && p.featured === false).length
+    : 0;
+  const moreWorkIds = new Set(profile.moreWork.map((m) => m.id));
+  const extraNonFeatured = allProjects
+    ? allProjects.filter(
+        (p) => p.published !== false && p.featured === false && !moreWorkIds.has(p.id)
+      ).length
+    : publishedNonFeaturedProjects;
+  const totalRepos = publishedMoreWork + extraNonFeatured;
+
+  const publishedCerts = certList.filter((c) => c.published !== false);
+  const letterCount = publishedCerts.filter(isOfferLetterCert).length;
+  const certCount = publishedCerts.length - letterCount;
+  const credentialsTotal = publishedCerts.length;
+
+  const certLabel = certCount === 1 ? 'certificate' : 'certificates';
+  const letterLabel = letterCount === 1 ? 'internship offer letter' : 'internship offer letters';
+  const autoCredDetail =
+    certCount > 0 && letterCount > 0
+      ? `${certCount} ${certLabel} + ${letterCount} ${letterLabel}`
+      : certCount > 0
+        ? `${certCount} ${certLabel}`
+        : letterCount > 0
+          ? `${letterCount} ${letterLabel}`
+          : 'No published documents yet';
+
+  const findFact = (key: ComputedStat['key'], fallbackLabel: string) =>
+    profile.facts.find((f) => f.key === key) ||
+    profile.facts.find((f) => f.label.toLowerCase() === fallbackLabel.toLowerCase());
+
+  const fFeatured = findFact('featured', 'Featured builds');
+  const fRepos = findFact('repos', 'Additional repos');
+  const fCreds = findFact('credentials', 'Certificates & letters');
+  const fYear = findFact('year', 'BS SE & internship year');
+
+  const autoFeaturedDetail =
+    publishedFeatured === 1
+      ? 'Published web app or API'
+      : 'Web apps, REST APIs and dashboards';
+  const autoReposDetail =
+    totalRepos === 1
+      ? 'Published archive repository'
+      : 'Published additional & archive repos';
+
+  return [
+    {
+      key: 'featured',
+      value: fFeatured?.manualOverride ? fFeatured.value : publishedFeatured,
+      suffix: fFeatured?.suffix ?? '',
+      label: fFeatured?.label || 'Featured builds',
+      detail: fFeatured?.manualOverride ? fFeatured.detail : autoFeaturedDetail,
+      autoValue: publishedFeatured,
+      autoDetail: autoFeaturedDetail,
+      manualOverride: Boolean(fFeatured?.manualOverride),
+    },
+    {
+      key: 'repos',
+      value: fRepos?.manualOverride ? fRepos.value : totalRepos,
+      suffix: fRepos?.suffix ?? '',
+      label: fRepos?.label || 'Additional repos',
+      detail: fRepos?.manualOverride ? fRepos.detail : autoReposDetail,
+      autoValue: totalRepos,
+      autoDetail: autoReposDetail,
+      manualOverride: Boolean(fRepos?.manualOverride),
+    },
+    {
+      key: 'credentials',
+      value: fCreds?.manualOverride ? fCreds.value : credentialsTotal,
+      suffix: fCreds?.suffix ?? '',
+      label: fCreds?.label || 'Certificates & letters',
+      detail: fCreds?.manualOverride ? fCreds.detail : autoCredDetail,
+      autoValue: credentialsTotal,
+      autoDetail: autoCredDetail,
+      manualOverride: Boolean(fCreds?.manualOverride),
+    },
+    {
+      key: 'year',
+      value: fYear?.value ?? 2026,
+      suffix: fYear?.suffix ?? '',
+      label: fYear?.label || 'BS SE & internship year',
+      detail: fYear?.detail || 'COMSATS Lahore and Jamwah Studios',
+      autoValue: 2026,
+      autoDetail: 'COMSATS Lahore and Jamwah Studios',
+      manualOverride: Boolean(fYear?.manualOverride),
+    },
+  ];
 }
 
 export const SEED_PROFILE: ProfileSeed = {
@@ -197,12 +329,14 @@ export const SEED_PROFILE: ProfileSeed = {
       title: 'Scientific Calculator',
       summary: 'Built with GenAI.',
       liveUrl: 'https://calculator-pakistani.vercel.app/',
+      published: true,
     },
     {
       id: 'django-week1',
       title: 'Django portfolio',
       summary: 'Internship week 1. Code only.',
       codeUrl: 'https://github.com/IbrahimNaveed12/django-week1',
+      published: true,
     },
     {
       id: 'java-console-systems',
@@ -210,6 +344,7 @@ export const SEED_PROFILE: ProfileSeed = {
       summary:
         'Electricity billing, library fines, student management, ATM, cafe and hospital billing.',
       codeUrl: 'https://github.com/IbrahimNaveed12/java-codefiles',
+      published: true,
     },
   ],
   experience: [
@@ -221,6 +356,7 @@ export const SEED_PROFILE: ProfileSeed = {
       period: 'Nov–Dec 2026',
       summary:
         'Built Django applications across weekly deliverables: ORM models, REST APIs, CRUD workflows, debugging and Git.',
+      published: true,
     },
   ],
   stack: [
@@ -398,28 +534,36 @@ export const SEED_PROFILE: ProfileSeed = {
   ],
   facts: [
     {
+      key: 'featured',
       value: 5,
       suffix: '',
       label: 'Featured builds',
       detail: 'Web apps, REST APIs and dashboards',
+      manualOverride: false,
     },
     {
+      key: 'repos',
       value: 3,
       suffix: '',
       label: 'Additional repos',
-      detail: 'Calculator, Django portfolio and Java systems',
+      detail: 'Published additional & archive repos',
+      manualOverride: false,
     },
     {
+      key: 'credentials',
       value: 7,
       suffix: '',
       label: 'Certificates & letters',
-      detail: 'Internship offer, bootcamps, courses and workshops',
+      detail: '6 certificates + 1 internship offer letter',
+      manualOverride: false,
     },
     {
+      key: 'year',
       value: 2026,
       suffix: '',
       label: 'BS SE & internship year',
       detail: 'COMSATS Lahore and Jamwah Studios',
+      manualOverride: false,
     },
   ],
 };

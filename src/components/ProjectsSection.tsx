@@ -45,6 +45,7 @@ function ProjectPreviewArt({
           alt={title}
           loading="lazy"
           referrerPolicy="no-referrer"
+          onLoad={() => ScrollTrigger.refresh()}
           className="w-full h-full object-cover"
         />
         <div
@@ -349,25 +350,26 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
         {/* Stacking full-width project sheets */}
         <div className="mt-10 sm:mt-12 space-y-6 sm:space-y-8">
           {featured.map((project, index) => {
-            const topOffset = 76 + index * 12;
+            const topOffset = 68 + index * 8;
             const statusLabel = getStatusLabel(project.status);
             const hasHighlightBg = project.status === 'publishing soon';
+            const cardStack = (project.stack || []).slice(0, 5);
 
             return (
               <article
                 key={project.id}
-                className={`project-sheet-item relative md:sticky ${cardBg} border border-[var(--rule-strong)] transition-colors`}
+                className={`project-sheet-item relative lg:sticky ${cardBg} border border-[var(--rule-strong)] transition-colors`}
                 style={{
                   top: `${topOffset}px`,
                   zIndex: 10 + index,
                 }}
               >
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 p-5 sm:p-8 lg:p-10 items-stretch">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 p-5 sm:p-6 lg:p-8 items-stretch">
                   {/* Left: Editorial details */}
-                  <div className="lg:col-span-7 flex flex-col justify-between gap-6">
-                    <div className="space-y-4">
+                  <div className="lg:col-span-7 flex flex-col justify-between gap-5">
+                    <div className="space-y-3.5">
                       {/* Unboxed quiet metadata row */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-[var(--ink-muted)]">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]">
                         <span
                           className={`font-medium ${
                             hasHighlightBg
@@ -379,13 +381,20 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                         >
                           {statusLabel}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{project.stack.join(' · ')}</span>
+                        {cardStack.length > 0 && <span aria-hidden="true">·</span>}
+                        {cardStack.map((tech) => (
+                          <span
+                            key={tech}
+                            className="text-xs font-medium px-2 py-0.5 border border-[var(--rule)] text-[var(--ink-muted)]"
+                          >
+                            {tech}
+                          </span>
+                        ))}
                       </div>
 
                       <h3
                         className="font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
-                        style={{ fontSize: 'clamp(1.55rem, 2.8vw, 2.45rem)' }}
+                        style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2.3rem)' }}
                       >
                         <button
                           type="button"
@@ -396,7 +405,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                         </button>
                       </h3>
 
-                      <p className="text-base sm:text-[1.05rem] text-[var(--ink-muted)] leading-relaxed max-w-[54ch]">
+                      <p className="text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1">
                         {project.summary}
                       </p>
                     </div>

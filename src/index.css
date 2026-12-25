@@ -33,8 +33,8 @@
   --band: #151E1A;
   --ink: #EDF1EA;
   --ink-muted: #9DACA3;
-  --rule: rgba(237, 241, 234, 0.12);
-  --rule-strong: rgba(237, 241, 234, 0.24);
+  --rule: rgba(237, 241, 234, 0.14);
+  --rule-strong: rgba(237, 241, 234, 0.30);
   --accent: #2FCB8A;
   --accent-hover: #44D89B;
   --accent-ink: #07110D;

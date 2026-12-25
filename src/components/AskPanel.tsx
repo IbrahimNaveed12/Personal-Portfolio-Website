@@ -131,10 +131,20 @@ function findAnswer(query: string, entries: LookupEntry[]): string {
 
 export function AskPanel({ profile }: AskPanelProps) {
   const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<{ question: string; answer: string } | null>(null);
 
   const entries = buildIndex(profile);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setVisible(window.scrollY > 300);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const runQuery = (text: string) => {
     const trimmed = text.trim();
@@ -157,26 +167,29 @@ export function AskPanel({ profile }: AskPanelProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  if (!visible && !open) return null;
+
   return (
     <div
-      className="fixed z-40"
+      className="fixed z-40 transition-opacity duration-200"
       style={{
         right: 'max(1rem, env(safe-area-inset-right))',
-        bottom: 'max(1rem, env(safe-area-inset-bottom))',
+        bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
       }}
     >
       {open ? (
         <div
           role="dialog"
+          aria-modal="false"
           aria-label="Ask about Ibrahim"
-          className="w-[min(calc(100vw-2rem),360px)] bg-[var(--paper)] border border-[var(--rule-strong)] p-4 sm:p-5 space-y-4"
+          className="w-[min(calc(100vw-2rem),372px)] bg-[var(--paper)] border-2 border-[var(--rule-strong)] p-4 sm:p-5 space-y-4"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--rule)] pb-3">
             <div>
               <h3 className="font-display font-bold text-base text-[var(--ink)]">
                 Ask about Ibrahim
               </h3>
-              <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5 leading-snug">
                 Keyword lookup from this page’s content — not an AI model.
               </p>
             </div>
@@ -184,7 +197,7 @@ export function AskPanel({ profile }: AskPanelProps) {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close panel"
-              className="tactile-btn w-8 h-8 border border-[var(--rule-strong)] inline-flex items-center justify-center text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer shrink-0"
+              className="tactile-btn w-11 h-11 border border-[var(--rule-strong)] inline-flex items-center justify-center text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -200,12 +213,12 @@ export function AskPanel({ profile }: AskPanelProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="e.g. internship, stack, contact"
-              className="flex-1 min-w-0 h-10 px-3 text-sm bg-transparent border border-[var(--rule-strong)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+              className="flex-1 min-w-0 h-11 px-3 text-base bg-[var(--band)] border border-[var(--rule-strong)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]"
             />
             <button
               type="submit"
               aria-label="Look up answer"
-              className="tactile-btn h-10 w-10 inline-flex items-center justify-center bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer shrink-0"
+              className="tactile-btn h-11 w-11 inline-flex items-center justify-center bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer shrink-0"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -217,7 +230,7 @@ export function AskPanel({ profile }: AskPanelProps) {
                 key={entry.topic}
                 type="button"
                 onClick={() => runQuery(entry.topic)}
-                className="tactile-btn h-8 px-2.5 text-xs font-medium border border-[var(--rule)] text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
+                className="tactile-btn min-h-[38px] px-3 text-xs font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
               >
                 {entry.topic}
               </button>
@@ -237,7 +250,7 @@ export function AskPanel({ profile }: AskPanelProps) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="tactile-btn inline-flex items-center gap-2 h-10 px-4 text-xs sm:text-sm font-semibold bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] border border-[var(--rule-strong)] cursor-pointer whitespace-nowrap"
+          className="tactile-btn inline-flex items-center gap-2 min-h-[44px] px-4 text-sm font-semibold bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] border border-[var(--rule-strong)] cursor-pointer whitespace-nowrap"
         >
           <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Ask about Ibrahim</span>

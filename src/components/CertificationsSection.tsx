@@ -168,12 +168,12 @@ export function CertificationsSection({
           {landscapeItems.map((cert) => (
             <article
               key={cert.id}
-              className={`flex flex-col justify-between ${cardBg} border border-[var(--rule-strong)]`}
+              className={`h-full flex flex-col ${cardBg} border border-[var(--rule-strong)]`}
             >
               <button
                 type="button"
                 onClick={() => openCert(cert)}
-                className="w-full text-left flex-1 flex flex-col justify-between p-4 sm:p-5 cursor-pointer group focus-visible:outline-2"
+                className="w-full text-left flex-1 flex flex-col p-4 sm:p-5 cursor-pointer group focus-visible:outline-2"
               >
                 {/* White matte matching A4 landscape aspect ratio removes dark side bars completely */}
                 <div className="w-full aspect-[1.41/1] bg-white border border-[var(--rule)] overflow-hidden flex items-center justify-center mb-4 p-1.5">
@@ -201,7 +201,7 @@ export function CertificationsSection({
                   )}
                 </div>
 
-                <div className="space-y-1.5 w-full">
+                <div className="space-y-1.5 w-full mt-auto">
                   <div className="flex items-start justify-between gap-2.5">
                     <h3 className="font-display font-bold text-base sm:text-lg text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors leading-snug">
                       {cert.title}
@@ -223,12 +223,12 @@ export function CertificationsSection({
               </button>
 
               {cert.verifyUrl && (
-                <div className="px-4 sm:px-5 pb-4 pt-2.5 border-t border-[var(--rule)]">
+                <div className="mt-auto px-4 sm:px-5 py-2 border-t border-[var(--rule)]">
                   <a
                     href={cert.verifyUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
                   >
                     <span>Verify certificate</span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
