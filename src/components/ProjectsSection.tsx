@@ -43,19 +43,24 @@ function ProjectPreviewArt({
   if (imageUrl && !imgFailed) {
     return (
       <div
-        className="project-preview-box relative w-full aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden transition-transform duration-150 group-active:scale-[0.985] group-hover:border-[var(--accent)] group-active:border-[var(--accent)]"
+        className="project-preview-box relative w-full aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden transition-colors duration-150 group-hover:border-[var(--accent)] group-active:border-[var(--accent)] md:transition-transform md:group-active:scale-[0.985]"
         aria-label={`${title} screenshot`}
       >
-        <img
-          src={imageUrl}
-          alt={`${title} screenshot — web app project by Muhammad Ibrahim Naveed`}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onLoad={() => ScrollTrigger.refresh()}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] group-active:scale-[1.01]"
-        />
+        <div
+          data-parallax="image"
+          className="project-preview-parallax relative w-full h-[calc(100%+16px)] -top-2 md:h-full md:top-0 will-change-transform"
+        >
+          <img
+            src={imageUrl}
+            alt={`${title} screenshot — web app project by Muhammad Ibrahim Naveed`}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onLoad={() => ScrollTrigger.refresh()}
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        </div>
         <div
           aria-hidden="true"
           className="preview-strip-overlay absolute inset-0 flex flex-col pointer-events-none"
@@ -74,9 +79,13 @@ function ProjectPreviewArt({
 
   return (
     <div
-      className="project-preview-box relative w-full h-full min-h-[210px] sm:min-h-[250px] border border-[var(--rule-strong)] bg-[var(--paper)] p-4 sm:p-6 flex flex-col justify-between overflow-hidden transition-transform duration-150 group-active:scale-[0.985] group-hover:border-[var(--accent)] group-active:border-[var(--accent)]"
+      className="project-preview-box relative w-full h-full min-h-[210px] sm:min-h-[250px] border border-[var(--rule-strong)] bg-[var(--paper)] p-4 sm:p-6 flex flex-col justify-between overflow-hidden transition-colors duration-150 group-hover:border-[var(--accent)] group-active:border-[var(--accent)] md:transition-transform md:group-active:scale-[0.985]"
       aria-label={`${title} interface preview`}
     >
+      <div
+        data-parallax="schematic"
+        className="project-preview-parallax flex-1 flex flex-col justify-between will-change-transform"
+      >
       {/* Top window strip with subtle ambient scan */}
       <div className="schematic-scan flex items-center justify-between pb-3 border-b border-[var(--rule)] text-[11px] font-code text-[var(--ink-muted)]">
         <span className="truncate">
@@ -212,6 +221,7 @@ function ProjectPreviewArt({
         <span>Preview schematic</span>
         <span className="font-code">{kind.toUpperCase()}</span>
       </div>
+      </div>
 
       {/* Printer-head unmasking strips (animate via transform scaleX on scroll) */}
       <div
@@ -247,98 +257,230 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
   const nonFeaturedKey = nonFeaturedItems.map((p) => p.id).join('|');
   const moreWorkKey = moreWork.map((m) => m.id).join('|');
 
-  // Reliable low-threshold scroll entrances + preview strip unmasking for mobile & desktop
+  // Scroll choreography:
+  // - Desktop (>=768px): keeps existing GSAP card entrance + strip unmasking + sticky stacking.
+  // - Mobile (<768px): dedicated CSS transform+opacity reveal (threshold 0.08), staggered inner
+  //   elements, and 60fps requestAnimationFrame parallax/scale zoom on previews.
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      section.classList.remove('projects-mobile-motion');
+      return;
+    }
     if (typeof IntersectionObserver === 'undefined') return;
 
-    const seenCards = new WeakSet<Element>();
-    const seenPreviews = new WeakSet<Element>();
-    const seenRows = new WeakSet<Element>();
+    const mobileMq = window.matchMedia('(max-width: 767px)');
+    let cleanupMode: (() => void) | null = null;
 
-    const cardObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting || seenCards.has(entry.target)) return;
-          seenCards.add(entry.target);
-          cardObserver.unobserve(entry.target);
-          gsap.fromTo(
-            entry.target,
-            { y: 20, opacity: 0.72 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.5,
-              ease: 'power3.out',
-              clearProps: 'transform,opacity',
-            }
-          );
+    const setup = () => {
+      cleanupMode?.();
+      cleanupMode = null;
+
+      if (mobileMq.matches) {
+        section.classList.add('projects-mobile-motion');
+        const sheets = Array.from(section.querySelectorAll<HTMLElement>('.project-sheet-item'));
+        const parallaxTargets = Array.from(
+          section.querySelectorAll<HTMLElement>('.project-sheet-item .project-preview-parallax')
+        );
+        const rows = Array.from(section.querySelectorAll<HTMLElement>('.project-more-row'));
+        const seenRows = new WeakSet<Element>();
+
+        // Prepare initial reveal state (only already-visible cards skip waiting for scroll)
+        sheets.forEach((sheet) => {
+          if (sheet.dataset.reveal === 'true') return;
+          const rect = sheet.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 0.85 && rect.bottom > 0) {
+            sheet.dataset.reveal = 'true';
+          } else {
+            sheet.dataset.reveal = 'false';
+          }
         });
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -2% 0px' }
-    );
 
-    const previewObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting || seenPreviews.has(entry.target)) return;
-          seenPreviews.add(entry.target);
-          previewObserver.unobserve(entry.target);
-          const strips = entry.target.querySelectorAll<HTMLElement>('.preview-strip');
-          if (!strips.length) return;
-          gsap.fromTo(
-            strips,
-            { scaleX: 1 },
-            {
-              scaleX: 0,
-              duration: 0.55,
-              stagger: 0.055,
-              ease: 'power3.out',
-            }
-          );
+        const mobileCardObserver = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (!entry.isIntersecting) return;
+              const el = entry.target as HTMLElement;
+              el.dataset.reveal = 'true';
+              mobileCardObserver.unobserve(el);
+            });
+          },
+          { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+        );
+
+        sheets.forEach((sheet) => {
+          if (sheet.dataset.reveal !== 'true') {
+            mobileCardObserver.observe(sheet);
+          }
         });
-      },
-      { threshold: 0.05, rootMargin: '0px 0px -2% 0px' }
-    );
 
-    const rowObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry, idx) => {
-          if (!entry.isIntersecting || seenRows.has(entry.target)) return;
-          seenRows.add(entry.target);
-          rowObserver.unobserve(entry.target);
-          gsap.fromTo(
-            entry.target,
-            { y: 12, opacity: 0.7 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.4,
-              delay: Math.min(idx * 0.04, 0.16),
-              ease: 'power2.out',
-              clearProps: 'transform,opacity',
-            }
-          );
-        });
-      },
-      { threshold: 0.05 }
-    );
+        const rowObserver = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry, idx) => {
+              if (!entry.isIntersecting || seenRows.has(entry.target)) return;
+              seenRows.add(entry.target);
+              rowObserver.unobserve(entry.target);
+              gsap.fromTo(
+                entry.target,
+                { y: 12, opacity: 0.7 },
+                {
+                  y: 0,
+                  opacity: 1,
+                  duration: 0.4,
+                  delay: Math.min(idx * 0.04, 0.16),
+                  ease: 'power2.out',
+                  clearProps: 'transform,opacity',
+                }
+              );
+            });
+          },
+          { threshold: 0.05 }
+        );
+        rows.forEach((row) => rowObserver.observe(row));
 
-    const sheets = section.querySelectorAll<HTMLElement>('.project-sheet-item');
-    sheets.forEach((sheet) => cardObserver.observe(sheet));
+        // 60fps continuous scroll-linked parallax + subtle 1.0 -> 1.04 scale zoom on previews
+        let rafId = 0;
+        const updateParallax = () => {
+          rafId = 0;
+          const vh = window.innerHeight || 1;
+          const vCenter = vh * 0.5;
 
-    const previews = section.querySelectorAll<HTMLElement>('.project-preview-box');
-    previews.forEach((box) => previewObserver.observe(box));
+          for (let i = 0; i < parallaxTargets.length; i += 1) {
+            const target = parallaxTargets[i];
+            const host = target.parentElement;
+            if (!host) continue;
+            const rect = host.getBoundingClientRect();
+            if (rect.bottom < -60 || rect.top > vh + 60) continue;
 
-    const rows = section.querySelectorAll<HTMLElement>('.project-more-row');
-    rows.forEach((row) => rowObserver.observe(row));
+            const cardCenter = rect.top + rect.height * 0.5;
+            const progress = Math.max(-1, Math.min(1, (cardCenter - vCenter) / (vh * 0.65)));
+            const centerFactor = 1 - Math.abs(progress);
+            const scale = (1 + centerFactor * 0.04).toFixed(4);
+            const isImage = target.dataset.parallax === 'image';
+            const py = (progress * (isImage ? -6 : -7)).toFixed(2);
+            target.style.transform = `translate3d(0, ${py}px, 0) scale(${scale})`;
+          }
+        };
+
+        const scheduleParallax = () => {
+          if (!rafId) {
+            rafId = window.requestAnimationFrame(updateParallax);
+          }
+        };
+
+        updateParallax();
+        window.addEventListener('scroll', scheduleParallax, { passive: true });
+        window.addEventListener('resize', scheduleParallax, { passive: true });
+
+        cleanupMode = () => {
+          mobileCardObserver.disconnect();
+          rowObserver.disconnect();
+          window.removeEventListener('scroll', scheduleParallax);
+          window.removeEventListener('resize', scheduleParallax);
+          if (rafId) window.cancelAnimationFrame(rafId);
+          parallaxTargets.forEach((target) => {
+            target.style.transform = '';
+          });
+        };
+        return;
+      }
+
+      // Desktop (>= 768px): keep original GSAP choreography intact
+      section.classList.remove('projects-mobile-motion');
+      section.querySelectorAll<HTMLElement>('.project-sheet-item').forEach((sheet) => {
+        delete sheet.dataset.reveal;
+      });
+
+      const seenCards = new WeakSet<Element>();
+      const seenPreviews = new WeakSet<Element>();
+      const seenRows = new WeakSet<Element>();
+
+      const cardObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting || seenCards.has(entry.target)) return;
+            seenCards.add(entry.target);
+            cardObserver.unobserve(entry.target);
+            gsap.fromTo(
+              entry.target,
+              { y: 20, opacity: 0.72 },
+              {
+                y: 0,
+                opacity: 1,
+                duration: 0.5,
+                ease: 'power3.out',
+                clearProps: 'transform,opacity',
+              }
+            );
+          });
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -2% 0px' }
+      );
+
+      const previewObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting || seenPreviews.has(entry.target)) return;
+            seenPreviews.add(entry.target);
+            previewObserver.unobserve(entry.target);
+            const strips = entry.target.querySelectorAll<HTMLElement>('.preview-strip');
+            if (!strips.length) return;
+            gsap.fromTo(
+              strips,
+              { scaleX: 1 },
+              {
+                scaleX: 0,
+                duration: 0.55,
+                stagger: 0.055,
+                ease: 'power3.out',
+              }
+            );
+          });
+        },
+        { threshold: 0.05, rootMargin: '0px 0px -2% 0px' }
+      );
+
+      const rowObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry, idx) => {
+            if (!entry.isIntersecting || seenRows.has(entry.target)) return;
+            seenRows.add(entry.target);
+            rowObserver.unobserve(entry.target);
+            gsap.fromTo(
+              entry.target,
+              { y: 12, opacity: 0.7 },
+              {
+                y: 0,
+                opacity: 1,
+                duration: 0.4,
+                delay: Math.min(idx * 0.04, 0.16),
+                ease: 'power2.out',
+                clearProps: 'transform,opacity',
+              }
+            );
+          });
+        },
+        { threshold: 0.05 }
+      );
+
+      section.querySelectorAll<HTMLElement>('.project-sheet-item').forEach((s) => cardObserver.observe(s));
+      section.querySelectorAll<HTMLElement>('.project-preview-box').forEach((b) => previewObserver.observe(b));
+      section.querySelectorAll<HTMLElement>('.project-more-row').forEach((r) => rowObserver.observe(r));
+
+      cleanupMode = () => {
+        cardObserver.disconnect();
+        previewObserver.disconnect();
+        rowObserver.disconnect();
+      };
+    };
+
+    setup();
+    mobileMq.addEventListener('change', setup);
 
     return () => {
-      cardObserver.disconnect();
-      previewObserver.disconnect();
-      rowObserver.disconnect();
+      mobileMq.removeEventListener('change', setup);
+      cleanupMode?.();
     };
   }, [featuredKey, nonFeaturedKey, moreWorkKey, showMoreProjects]);
 
@@ -457,7 +599,10 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                   <div className="lg:col-span-7 flex flex-col justify-between gap-5">
                     <div className="space-y-3.5">
                       {/* Unboxed quiet metadata row */}
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]">
+                      <div
+                        data-stagger="3"
+                        className="m-stagger flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]"
+                      >
                         <span
                           className={`font-medium ${
                             hasHighlightBg
@@ -481,7 +626,8 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                       </div>
 
                       <h3
-                        className="font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
+                        data-stagger="1"
+                        className="m-stagger font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
                         style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2.3rem)' }}
                       >
                         <button
@@ -493,13 +639,19 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                         </button>
                       </h3>
 
-                      <p className="text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1">
+                      <p
+                        data-stagger="2"
+                        className="m-stagger text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1"
+                      >
                         {project.summary}
                       </p>
                     </div>
 
                     {/* Action buttons — render ONLY when links exist */}
-                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <div
+                      data-stagger="4"
+                      className="m-stagger flex flex-wrap items-center gap-3 pt-2"
+                    >
                       {project.liveUrl && (
                         <MagneticAction
                           href={project.liveUrl}
@@ -538,9 +690,10 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                   {/* Right: Unmasking schematic preview panel */}
                   <button
                     type="button"
+                    data-stagger="0"
                     onClick={(e) => openProject(project, e)}
                     aria-label={`Open details for ${project.title}`}
-                    className="group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
+                    className="m-stagger group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
                   >
                     <ProjectPreviewArt
                       kind={project.previewKind}
@@ -594,7 +747,10 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 p-5 sm:p-6 lg:p-8 items-stretch">
                         <div className="lg:col-span-7 flex flex-col justify-between gap-5">
                           <div className="space-y-3.5">
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]">
+                            <div
+                              data-stagger="3"
+                              className="m-stagger flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]"
+                            >
                               <span
                                 className={`font-medium ${
                                   hasHighlightBg
@@ -618,7 +774,8 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                             </div>
 
                             <h3
-                              className="font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
+                              data-stagger="1"
+                              className="m-stagger font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
                               style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2.3rem)' }}
                             >
                               <button
@@ -630,12 +787,18 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                               </button>
                             </h3>
 
-                            <p className="text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1">
+                            <p
+                              data-stagger="2"
+                              className="m-stagger text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1"
+                            >
                               {project.summary}
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-3 pt-2">
+                          <div
+                            data-stagger="4"
+                            className="m-stagger flex flex-wrap items-center gap-3 pt-2"
+                          >
                             {project.liveUrl && (
                               <MagneticAction
                                 href={project.liveUrl}
@@ -673,9 +836,10 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
 
                         <button
                           type="button"
+                          data-stagger="0"
                           onClick={(e) => openProject(project, e)}
                           aria-label={`Open details for ${project.title}`}
-                          className="group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
+                          className="m-stagger group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
                         >
                           <ProjectPreviewArt
                             kind={project.previewKind}

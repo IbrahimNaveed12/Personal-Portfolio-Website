@@ -275,8 +275,7 @@ html.lenis body {
 
 .project-sheet-item {
   transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .project-sheet-item:active {
@@ -289,12 +288,78 @@ html.lenis body {
     opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Mobile-only (< 768px) project card scroll reveal, inner stagger, and crisp tap feedback */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .projects-mobile-motion .project-sheet-item[data-reveal="false"] {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.955);
+    will-change: transform, opacity;
+  }
+
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 780ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .projects-mobile-motion .project-sheet-item[data-reveal="false"] .m-stagger {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Calm stagger order: preview (0) -> title (1) -> description (2) -> tags (3) -> buttons (4) */
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger[data-stagger="0"] {
+    transition-delay: 100ms;
+  }
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger[data-stagger="1"] {
+    transition-delay: 220ms;
+  }
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger[data-stagger="2"] {
+    transition-delay: 340ms;
+  }
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger[data-stagger="3"] {
+    transition-delay: 460ms;
+  }
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"] .m-stagger[data-stagger="4"] {
+    transition-delay: 580ms;
+  }
+
+  .project-sheet-item:active,
+  .projects-mobile-motion .project-sheet-item[data-reveal="true"]:active {
+    transform: translate3d(0, 0, 0) scale(0.985);
+    border-color: var(--accent);
+    box-shadow: 0 8px 20px -10px rgba(17, 26, 20, 0.28);
+    transition-duration: 130ms, 780ms, 130ms, 130ms;
+  }
+
+  .dark .project-sheet-item:active,
+  .dark .projects-mobile-motion .project-sheet-item[data-reveal="true"]:active {
+    box-shadow: 0 10px 24px -10px rgba(47, 203, 138, 0.32);
+  }
+
+  .project-preview-parallax {
+    transform-origin: center center;
+    will-change: transform;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html,
   body,
   .tactile-btn,
   .accordion-panel,
   .project-sheet-item,
+  .project-sheet-item .m-stagger,
   .project-more-row,
   .schematic-pulse,
   .schematic-cursor,
@@ -303,5 +368,12 @@ html.lenis body {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  .project-sheet-item,
+  .project-sheet-item .m-stagger,
+  .project-preview-parallax {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
