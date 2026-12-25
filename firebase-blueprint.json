@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Public portfolio copy, contact details, links, experience, education, stack, community, FAQs, facts, and moreWork.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "preferredName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 160 },
+        "headline": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "about": { "type": "string", "maxLength": 1500 },
+        "email": { "type": "string", "maxLength": 160 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "seoTitle": { "type": "string", "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 300 },
+        "links": { "type": "array" },
+        "experience": { "type": "array" },
+        "education": { "type": "array" },
+        "stack": { "type": "array" },
+        "community": { "type": "array" },
+        "faqs": { "type": "array" },
+        "facts": { "type": "array" },
+        "moreWork": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "name",
+        "headline",
+        "about",
+        "email",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Editable portfolio project card with draft/published visibility and ordering.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["live", "in development", "publishing soon", "concept preview"]
+        },
+        "summary": { "type": "string", "maxLength": 400 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "stack": { "type": "array" },
+        "liveUrl": { "type": "string", "maxLength": 500 },
+        "codeUrl": { "type": "string", "maxLength": 500 },
+        "imageId": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "previewKind": {
+          "type": "string",
+          "enum": ["portal", "ats", "api", "tasks", "banking"]
+        },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "status", "summary", "published", "featured", "order", "updatedAt", "updatedBy"]
+    },
+    "Certification": {
+      "title": "Certification",
+      "description": "Editable certificate or offer letter entry with optional issuer, date, verify link, and image.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "issuer": { "type": "string", "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "imageId": { "type": "string", "maxLength": 128 },
+        "verifyUrl": { "type": "string", "maxLength": 500 },
+        "order": { "type": "number" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "order", "published", "updatedAt", "updatedBy"]
+    },
+    "ImageAsset": {
+      "title": "ImageAsset",
+      "description": "Browser-compressed WebP image stored in its own Firestore document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["project", "certificate"] },
+        "dataUrl": { "type": "string", "maxLength": 900000 },
+        "mimeType": { "type": "string", "enum": ["image/webp", "image/jpeg"] },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "kind", "dataUrl", "mimeType", "width", "height", "byteSize", "published", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/siteContent/{docId}": {
+      "schema": "SiteContent",
+      "description": "Single public content document at /siteContent/public."
+    },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Portfolio projects collection with draft/published gate and ordering."
+    },
+    "/certifications/{certId}": {
+      "schema": "Certification",
+      "description": "Certificates and internship letter gallery collection."
+    },
+    "/images/{imageId}": {
+      "schema": "ImageAsset",
+      "description": "Compressed WebP/JPEG image documents referenced by project or certificate records."
+    }
+  }
+}

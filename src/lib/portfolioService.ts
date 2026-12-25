@@ -1,0 +1,606 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  SEED_PROFILE,
+  type CertificationItem,
+  type ProfileSeed,
+  type ProjectItem,
+} from '../data/seed';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import type { CompressedImage } from './imageCompressor';
+
+const imageDataUrlCache = new Map<string, string>();
+
+function sanitizeUrl(url?: string): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/assets/')) {
+    return trimmed.slice(0, 500);
+  }
+  return '';
+}
+
+function makeSlugId(prefix: string, raw?: string): string {
+  const cleaned = (raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  const rand = Math.random().toString(36).slice(2, 7);
+  return `${prefix}-${cleaned || rand}-${Date.now().toString(36).slice(-4)}`.slice(0, 120);
+}
+
+export async function resolveImageDataUrl(imageId?: string): Promise<string> {
+  if (!imageId) return '';
+  if (imageDataUrlCache.has(imageId)) {
+    return imageDataUrlCache.get(imageId) || '';
+  }
+  const path = `images/${imageId}`;
+  try {
+    const snap = await getDoc(doc(db, 'images', imageId));
+    if (snap.exists()) {
+      const dataUrl = String(snap.data().dataUrl || '');
+      if (dataUrl) {
+        imageDataUrlCache.set(imageId, dataUrl);
+        return dataUrl;
+      }
+    }
+  } catch (err) {
+    // Public visitors may not see draft image docs; log harmlessly
+    console.warn(`Could not load image ${path}:`, err);
+  }
+  return '';
+}
+
+export function subscribePublicPortfolio(
+  onUpdate: (profile: ProfileSeed) => void
+): () => void {
+  let latestSite: Partial<ProfileSeed> = {};
+  let latestProjects: ProjectItem[] | null = null;
+  let latestCerts: CertificationItem[] | null = null;
+  let disposed = false;
+
+  const emit = () => {
+    if (disposed) return;
+    const merged: ProfileSeed = {
+      ...SEED_PROFILE,
+      ...latestSite,
+      featuredProjects:
+        latestProjects !== null
+          ? latestProjects
+              .filter((p) => p.featured)
+              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          : SEED_PROFILE.featuredProjects,
+      certifications:
+        latestCerts !== null
+          ? [...latestCerts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          : SEED_PROFILE.certifications,
+    };
+    onUpdate(merged);
+  };
+
+  const unsubSite = onSnapshot(
+    doc(db, 'siteContent', 'public'),
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        latestSite = {
+          name: d.name ?? SEED_PROFILE.name,
+          preferredName: d.preferredName ?? SEED_PROFILE.preferredName,
+          role: d.role ?? SEED_PROFILE.role,
+          location: d.location ?? SEED_PROFILE.location,
+          status: d.status ?? SEED_PROFILE.status,
+          headline: d.headline ?? SEED_PROFILE.headline,
+          tagline: d.tagline ?? SEED_PROFILE.tagline,
+          about: d.about ?? SEED_PROFILE.about,
+          email: d.email ?? SEED_PROFILE.email,
+          whatsappNumber: d.whatsappNumber ?? SEED_PROFILE.whatsappNumber,
+          seoTitle: d.seoTitle ?? SEED_PROFILE.seoTitle,
+          seoDescription: d.seoDescription ?? SEED_PROFILE.seoDescription,
+          links: Array.isArray(d.links) ? d.links : SEED_PROFILE.links,
+          experience: Array.isArray(d.experience) ? d.experience : SEED_PROFILE.experience,
+          education: Array.isArray(d.education) ? d.education : SEED_PROFILE.education,
+          stack: Array.isArray(d.stack) ? d.stack : SEED_PROFILE.stack,
+          community: Array.isArray(d.community) ? d.community : SEED_PROFILE.community,
+          faqs: Array.isArray(d.faqs) ? d.faqs : SEED_PROFILE.faqs,
+          facts: Array.isArray(d.facts) ? d.facts : SEED_PROFILE.facts,
+          moreWork: Array.isArray(d.moreWork) ? d.moreWork : SEED_PROFILE.moreWork,
+        };
+        emit();
+      }
+    },
+    (error) => {
+      // Keep seed fallback rendered seamlessly
+      console.warn('Site content live sync unavailable:', error.message);
+    }
+  );
+
+  const projectsQ = query(
+    collection(db, 'projects'),
+    where('published', '==', true),
+    limit(50)
+  );
+  const unsubProjects = onSnapshot(
+    projectsQ,
+    async (snap) => {
+      if (snap.empty) {
+        latestProjects = null;
+        emit();
+        return;
+      }
+      const items: ProjectItem[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          title: String(d.title || ''),
+          status: d.status || 'live',
+          summary: String(d.summary || ''),
+          details: String(d.details || d.summary || ''),
+          stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
+          liveUrl: d.liveUrl ? String(d.liveUrl) : undefined,
+          codeUrl: d.codeUrl ? String(d.codeUrl) : undefined,
+          imageId: d.imageId ? String(d.imageId) : undefined,
+          imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
+          featured: Boolean(d.featured),
+          published: Boolean(d.published),
+          order: typeof d.order === 'number' ? d.order : 0,
+          previewKind: d.previewKind || 'portal',
+        };
+      });
+
+      // Resolve any uploaded Firestore image docs
+      await Promise.all(
+        items.map(async (item) => {
+          if (item.imageId) {
+            const dataUrl = await resolveImageDataUrl(item.imageId);
+            if (dataUrl) item.imageUrl = dataUrl;
+          }
+        })
+      );
+
+      if (disposed) return;
+      latestProjects = items;
+      emit();
+    },
+    (error) => {
+      console.warn('Projects live sync unavailable:', error.message);
+    }
+  );
+
+  const certsQ = query(
+    collection(db, 'certifications'),
+    where('published', '==', true),
+    limit(50)
+  );
+  const unsubCerts = onSnapshot(
+    certsQ,
+    async (snap) => {
+      if (snap.empty) {
+        latestCerts = null;
+        emit();
+        return;
+      }
+      const items: CertificationItem[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          title: String(d.title || ''),
+          issuer: String(d.issuer || ''),
+          date: String(d.date || ''),
+          imageUrl: String(d.imageUrl || ''),
+          imageId: d.imageId ? String(d.imageId) : undefined,
+          verifyUrl: String(d.verifyUrl || ''),
+          order: typeof d.order === 'number' ? d.order : 0,
+          published: Boolean(d.published),
+        };
+      });
+
+      await Promise.all(
+        items.map(async (item) => {
+          if (item.imageId) {
+            const dataUrl = await resolveImageDataUrl(item.imageId);
+            if (dataUrl) item.imageUrl = dataUrl;
+          }
+        })
+      );
+
+      if (disposed) return;
+      latestCerts = items;
+      emit();
+    },
+    (error) => {
+      console.warn('Certifications live sync unavailable:', error.message);
+    }
+  );
+
+  return () => {
+    disposed = true;
+    unsubSite();
+    unsubProjects();
+    unsubCerts();
+  };
+}
+
+// ---- Admin Read/Write Operations ----
+
+export async function loadAdminData(): Promise<{
+  siteContent: ProfileSeed;
+  projects: ProjectItem[];
+  certifications: CertificationItem[];
+  isEmptyDb: boolean;
+}> {
+  let siteExists = false;
+  let siteData: Partial<ProfileSeed> = {};
+
+  try {
+    const snap = await getDoc(doc(db, 'siteContent', 'public'));
+    if (snap.exists()) {
+      siteExists = true;
+      siteData = snap.data() as Partial<ProfileSeed>;
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'siteContent/public');
+  }
+
+  let projects: ProjectItem[] = [];
+  try {
+    const snap = await getDocs(query(collection(db, 'projects'), limit(50)));
+    projects = snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          title: String(d.title || ''),
+          status: d.status || 'live',
+          summary: String(d.summary || ''),
+          details: String(d.details || ''),
+          stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
+          liveUrl: d.liveUrl ? String(d.liveUrl) : '',
+          codeUrl: d.codeUrl ? String(d.codeUrl) : '',
+          imageId: d.imageId ? String(d.imageId) : '',
+          imageUrl: d.imageUrl ? String(d.imageUrl) : '',
+          featured: Boolean(d.featured),
+          published: Boolean(d.published),
+          order: typeof d.order === 'number' ? d.order : 0,
+          previewKind: d.previewKind || 'portal',
+        };
+      })
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'projects');
+  }
+
+  let certifications: CertificationItem[] = [];
+  try {
+    const snap = await getDocs(query(collection(db, 'certifications'), limit(50)));
+    certifications = snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          title: String(d.title || ''),
+          issuer: String(d.issuer || ''),
+          date: String(d.date || ''),
+          imageUrl: String(d.imageUrl || ''),
+          imageId: d.imageId ? String(d.imageId) : '',
+          verifyUrl: String(d.verifyUrl || ''),
+          order: typeof d.order === 'number' ? d.order : 0,
+          published: Boolean(d.published),
+        };
+      })
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'certifications');
+  }
+
+  const isEmptyDb = !siteExists && projects.length === 0 && certifications.length === 0;
+
+  return {
+    siteContent: {
+      ...SEED_PROFILE,
+      ...siteData,
+      links: Array.isArray(siteData.links) ? siteData.links : SEED_PROFILE.links,
+      experience: Array.isArray(siteData.experience)
+        ? siteData.experience
+        : SEED_PROFILE.experience,
+      education: Array.isArray(siteData.education)
+        ? siteData.education
+        : SEED_PROFILE.education,
+      stack: Array.isArray(siteData.stack) ? siteData.stack : SEED_PROFILE.stack,
+      community: Array.isArray(siteData.community)
+        ? siteData.community
+        : SEED_PROFILE.community,
+      faqs: Array.isArray(siteData.faqs) ? siteData.faqs : SEED_PROFILE.faqs,
+      facts: Array.isArray(siteData.facts) ? siteData.facts : SEED_PROFILE.facts,
+      moreWork: Array.isArray(siteData.moreWork)
+        ? siteData.moreWork
+        : SEED_PROFILE.moreWork,
+    },
+    projects: projects.length > 0 ? projects : [],
+    certifications: certifications.length > 0 ? certifications : [],
+    isEmptyDb,
+  };
+}
+
+export async function saveSiteContent(profile: ProfileSeed): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const path = 'siteContent/public';
+  try {
+    await setDoc(doc(db, 'siteContent', 'public'), {
+      name: profile.name.slice(0, 120),
+      preferredName: (profile.preferredName || '').slice(0, 80),
+      role: (profile.role || '').slice(0, 160),
+      location: (profile.location || '').slice(0, 120),
+      status: (profile.status || '').slice(0, 160),
+      headline: profile.headline.slice(0, 160),
+      tagline: (profile.tagline || '').slice(0, 200),
+      about: profile.about.slice(0, 1500),
+      email: profile.email.slice(0, 160),
+      whatsappNumber: (profile.whatsappNumber || '').slice(0, 32),
+      seoTitle: (profile.seoTitle || '').slice(0, 120),
+      seoDescription: (profile.seoDescription || '').slice(0, 300),
+      links: profile.links.slice(0, 10).map((l) => ({
+        label: l.label.slice(0, 60),
+        href: sanitizeUrl(l.href),
+      })),
+      experience: profile.experience.slice(0, 20),
+      education: profile.education.slice(0, 20),
+      stack: profile.stack.slice(0, 50).map((s) => s.slice(0, 60)),
+      community: profile.community.slice(0, 30),
+      faqs: profile.faqs.slice(0, 30),
+      facts: profile.facts.slice(0, 8),
+      moreWork: profile.moreWork.slice(0, 30),
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveImageAsset(
+  compressed: CompressedImage,
+  kind: 'project' | 'certificate',
+  published: boolean,
+  existingId?: string
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const imageId = existingId && /^[a-zA-Z0-9_-]+$/.test(existingId)
+    ? existingId
+    : makeSlugId(kind === 'certificate' ? 'certimg' : 'projimg');
+
+  const path = `images/${imageId}`;
+  try {
+    await setDoc(doc(db, 'images', imageId), {
+      id: imageId,
+      kind,
+      dataUrl: compressed.dataUrl,
+      mimeType: compressed.mimeType,
+      width: compressed.width,
+      height: compressed.height,
+      byteSize: compressed.byteSize,
+      published,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+    imageDataUrlCache.set(imageId, compressed.dataUrl);
+    return imageId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveProject(project: ProjectItem): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const docId =
+    project.id && /^[a-zA-Z0-9_-]+$/.test(project.id)
+      ? project.id
+      : makeSlugId('proj', project.title);
+  const path = `projects/${docId}`;
+  const validImageId =
+    project.imageId && /^[a-zA-Z0-9_-]+$/.test(project.imageId) ? project.imageId : '';
+  const isPublished = Boolean(project.published ?? true);
+  try {
+    await setDoc(doc(db, 'projects', docId), {
+      id: docId,
+      title: project.title.slice(0, 120),
+      status: project.status,
+      summary: (project.summary || '').slice(0, 400),
+      details: (project.details || '').slice(0, 2000),
+      stack: (project.stack || []).slice(0, 15).map((s) => s.slice(0, 50)),
+      liveUrl: sanitizeUrl(project.liveUrl),
+      codeUrl: sanitizeUrl(project.codeUrl),
+      imageId: validImageId,
+      imageUrl: sanitizeUrl(project.imageUrl),
+      previewKind: project.previewKind || 'portal',
+      featured: Boolean(project.featured),
+      published: isPublished,
+      order: Number.isFinite(project.order) ? Number(project.order) : 0,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+    if (validImageId) {
+      await updateDoc(doc(db, 'images', validImageId), {
+        published: isPublished,
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      }).catch(() => {});
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteProject(projectId: string, imageId?: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'projects', projectId));
+    if (imageId) {
+      await deleteDoc(doc(db, 'images', imageId)).catch(() => {});
+      imageDataUrlCache.delete(imageId);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `projects/${projectId}`);
+  }
+}
+
+export async function saveCertification(cert: CertificationItem): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+  const docId =
+    cert.id && /^[a-zA-Z0-9_-]+$/.test(cert.id)
+      ? cert.id
+      : makeSlugId('cert', cert.title);
+  const path = `certifications/${docId}`;
+  const validImageId =
+    cert.imageId && /^[a-zA-Z0-9_-]+$/.test(cert.imageId) ? cert.imageId : '';
+  const isPublished = Boolean(cert.published);
+  try {
+    await setDoc(doc(db, 'certifications', docId), {
+      id: docId,
+      title: cert.title.slice(0, 180),
+      issuer: (cert.issuer || '').slice(0, 160),
+      date: (cert.date || '').slice(0, 80),
+      imageUrl: sanitizeUrl(cert.imageUrl),
+      imageId: validImageId,
+      verifyUrl: sanitizeUrl(cert.verifyUrl),
+      order: Number.isFinite(cert.order) ? Number(cert.order) : 0,
+      published: isPublished,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+    if (validImageId) {
+      await updateDoc(doc(db, 'images', validImageId), {
+        published: isPublished,
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      }).catch(() => {});
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCertification(certId: string, imageId?: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'certifications', certId));
+    if (imageId) {
+      await deleteDoc(doc(db, 'images', imageId)).catch(() => {});
+      imageDataUrlCache.delete(imageId);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `certifications/${certId}`);
+  }
+}
+
+/**
+ * One-time guarded seed importer: only fills empty collections/docs, never overwrites edits.
+ */
+export async function importSeedOnce(): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in.');
+
+  const batch = writeBatch(db);
+  let writes = 0;
+
+  const siteSnap = await getDoc(doc(db, 'siteContent', 'public'));
+  if (!siteSnap.exists()) {
+    batch.set(doc(db, 'siteContent', 'public'), {
+      name: SEED_PROFILE.name,
+      preferredName: SEED_PROFILE.preferredName,
+      role: SEED_PROFILE.role,
+      location: SEED_PROFILE.location,
+      status: SEED_PROFILE.status,
+      headline: SEED_PROFILE.headline,
+      tagline: SEED_PROFILE.tagline,
+      about: SEED_PROFILE.about,
+      email: SEED_PROFILE.email,
+      whatsappNumber: SEED_PROFILE.whatsappNumber,
+      seoTitle: SEED_PROFILE.seoTitle || '',
+      seoDescription: SEED_PROFILE.seoDescription || '',
+      links: SEED_PROFILE.links,
+      experience: SEED_PROFILE.experience,
+      education: SEED_PROFILE.education,
+      stack: SEED_PROFILE.stack,
+      community: SEED_PROFILE.community,
+      faqs: SEED_PROFILE.faqs,
+      facts: SEED_PROFILE.facts,
+      moreWork: SEED_PROFILE.moreWork,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+    writes += 1;
+  }
+
+  const projSnap = await getDocs(query(collection(db, 'projects'), limit(1)));
+  if (projSnap.empty) {
+    SEED_PROFILE.featuredProjects.forEach((p, idx) => {
+      batch.set(doc(db, 'projects', p.id), {
+        id: p.id,
+        title: p.title,
+        status: p.status,
+        summary: p.summary,
+        details: p.details,
+        stack: p.stack,
+        liveUrl: p.liveUrl || '',
+        codeUrl: p.codeUrl || '',
+        imageId: '',
+        imageUrl: p.imageUrl || '',
+        previewKind: p.previewKind,
+        featured: true,
+        published: true,
+        order: idx,
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      });
+      writes += 1;
+    });
+  }
+
+  const certSnap = await getDocs(query(collection(db, 'certifications'), limit(1)));
+  if (certSnap.empty) {
+    SEED_PROFILE.certifications.forEach((c, idx) => {
+      batch.set(doc(db, 'certifications', c.id), {
+        id: c.id,
+        title: c.title,
+        issuer: c.issuer || '',
+        date: c.date || '',
+        imageUrl: c.imageUrl || '',
+        imageId: '',
+        verifyUrl: c.verifyUrl || '',
+        order: c.order ?? idx + 1,
+        published: c.published,
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      });
+      writes += 1;
+    });
+  }
+
+  if (writes === 0) {
+    return 'Database already contains content — nothing was overwritten.';
+  }
+
+  try {
+    await batch.commit();
+    return `Imported ${writes} initial document(s).`;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'batch-seed');
+  }
+}

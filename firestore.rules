@@ -1,0 +1,204 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Strictly locks ALL writes and private draft reads to the owner's verified Google account
+    function isOwnerAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'ibrahimnaveed00@gmail.com';
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptionalUrl(val) {
+      return val is string && val.size() <= 500
+        && (val == '' || val.matches('^https?://.*') || val.matches('^/assets/.*'));
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll(['name', 'headline', 'about', 'email', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'name', 'preferredName', 'role', 'location', 'status',
+          'headline', 'tagline', 'about', 'email', 'whatsappNumber',
+          'seoTitle', 'seoDescription', 'links', 'experience',
+          'education', 'stack', 'community', 'faqs', 'facts',
+          'moreWork', 'updatedAt', 'updatedBy'
+        ])
+        && isOptionalString(data.name, 120) && data.name.size() >= 1
+        && (!('preferredName' in data) || isOptionalString(data.preferredName, 80))
+        && (!('role' in data) || isOptionalString(data.role, 160))
+        && (!('location' in data) || isOptionalString(data.location, 120))
+        && (!('status' in data) || isOptionalString(data.status, 160))
+        && isOptionalString(data.headline, 160) && data.headline.size() >= 1
+        && (!('tagline' in data) || isOptionalString(data.tagline, 200))
+        && isOptionalString(data.about, 1500) && data.about.size() >= 1
+        && isOptionalString(data.email, 160) && data.email.size() >= 3
+        && (!('whatsappNumber' in data) || isOptionalString(data.whatsappNumber, 32))
+        && (!('seoTitle' in data) || isOptionalString(data.seoTitle, 120))
+        && (!('seoDescription' in data) || isOptionalString(data.seoDescription, 300))
+        && (!('links' in data) || (data.links is list && data.links.size() <= 10))
+        && (!('experience' in data) || (data.experience is list && data.experience.size() <= 20))
+        && (!('education' in data) || (data.education is list && data.education.size() <= 20))
+        && (!('stack' in data) || (data.stack is list && data.stack.size() <= 50))
+        && (!('community' in data) || (data.community is list && data.community.size() <= 30))
+        && (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 30))
+        && (!('facts' in data) || (data.facts is list && data.facts.size() <= 8))
+        && (!('moreWork' in data) || (data.moreWork is list && data.moreWork.size() <= 30))
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidProject(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'status', 'summary', 'featured', 'published', 'order', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'status', 'summary', 'details', 'stack',
+          'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
+          'featured', 'published', 'order', 'updatedAt', 'updatedBy'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isOptionalString(data.title, 120) && data.title.size() >= 1
+        && data.status in ['live', 'in development', 'publishing soon', 'concept preview']
+        && isOptionalString(data.summary, 400)
+        && (!('details' in data) || isOptionalString(data.details, 2000))
+        && (!('stack' in data) || (data.stack is list && data.stack.size() <= 15 && (data.stack.size() == 0 || data.stack[0] is string)))
+        && (!('liveUrl' in data) || isOptionalUrl(data.liveUrl))
+        && (!('codeUrl' in data) || isOptionalUrl(data.codeUrl))
+        && (!('imageId' in data) || (data.imageId is string && (data.imageId == '' || isValidId(data.imageId))))
+        && (!('imageUrl' in data) || isOptionalUrl(data.imageUrl))
+        && (!('previewKind' in data) || data.previewKind in ['portal', 'ats', 'api', 'tasks', 'banking'])
+        && data.featured is bool
+        && data.published is bool
+        && data.order is number && data.order >= -1000 && data.order <= 10000
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidCertification(data, docId) {
+      return data.keys().hasAll(['id', 'title', 'order', 'published', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'id', 'title', 'issuer', 'date', 'imageUrl', 'imageId',
+          'verifyUrl', 'order', 'published', 'updatedAt', 'updatedBy'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isOptionalString(data.title, 180) && data.title.size() >= 1
+        && (!('issuer' in data) || isOptionalString(data.issuer, 160))
+        && (!('date' in data) || isOptionalString(data.date, 80))
+        && (!('imageUrl' in data) || isOptionalUrl(data.imageUrl))
+        && (!('imageId' in data) || (data.imageId is string && (data.imageId == '' || isValidId(data.imageId))))
+        && (!('verifyUrl' in data) || isOptionalUrl(data.verifyUrl))
+        && data.order is number && data.order >= -1000 && data.order <= 10000
+        && data.published is bool
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidImageAsset(data, docId) {
+      return data.keys().hasAll([
+          'id', 'kind', 'dataUrl', 'mimeType', 'width', 'height', 'byteSize', 'published', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'dataUrl', 'mimeType', 'width', 'height', 'byteSize', 'published', 'updatedAt', 'updatedBy'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.kind in ['project', 'certificate']
+        && data.mimeType in ['image/webp', 'image/jpeg']
+        && data.dataUrl is string && data.dataUrl.size() > 20 && data.dataUrl.size() <= 900000
+        && data.dataUrl.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+        && data.width is number && data.width > 0 && data.width <= 4096
+        && data.height is number && data.height > 0 && data.height <= 4096
+        && data.byteSize is number && data.byteSize > 0 && data.byteSize <= 900000
+        && data.published is bool
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    // ---- Public site content (single document: /siteContent/public) ----
+    match /siteContent/{docId} {
+      allow get: if isValidId(docId) && (docId == 'public' || isOwnerAdmin());
+      allow list: if false;
+      allow create: if isOwnerAdmin() && isValidId(docId) && docId == 'public' && isValidSiteContent(incoming());
+      allow update: if isOwnerAdmin() && isValidId(docId) && docId == 'public' && isValidSiteContent(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'preferredName', 'role', 'location', 'status',
+          'headline', 'tagline', 'about', 'email', 'whatsappNumber',
+          'seoTitle', 'seoDescription', 'links', 'experience',
+          'education', 'stack', 'community', 'faqs', 'facts',
+          'moreWork', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isOwnerAdmin() && isValidId(docId);
+    }
+
+    // ---- Projects collection (public reads published only; admin manages all) ----
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().published == true || isOwnerAdmin());
+      allow list: if existing().published == true || isOwnerAdmin();
+      allow create: if isOwnerAdmin() && isValidId(projectId) && isValidProject(incoming(), projectId);
+      allow update: if isOwnerAdmin() && isValidId(projectId) && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'status', 'summary', 'details', 'stack',
+          'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
+          'featured', 'published', 'order', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isOwnerAdmin() && isValidId(projectId);
+    }
+
+    // ---- Certifications collection (public reads published only; admin manages all) ----
+    match /certifications/{certId} {
+      allow get: if isValidId(certId) && (existing().published == true || isOwnerAdmin());
+      allow list: if existing().published == true || isOwnerAdmin();
+      allow create: if isOwnerAdmin() && isValidId(certId) && isValidCertification(incoming(), certId);
+      allow update: if isOwnerAdmin() && isValidId(certId) && isValidCertification(incoming(), certId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'issuer', 'date', 'imageUrl', 'imageId',
+          'verifyUrl', 'order', 'published', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isOwnerAdmin() && isValidId(certId);
+    }
+
+    // ---- Compressed image documents (public reads published only; admin manages all) ----
+    match /images/{imageId} {
+      allow get: if isValidId(imageId) && (existing().published == true || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create: if isOwnerAdmin() && isValidId(imageId) && isValidImageAsset(incoming(), imageId);
+      allow update: if isOwnerAdmin() && isValidId(imageId) && isValidImageAsset(incoming(), imageId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind', 'dataUrl', 'mimeType', 'width', 'height', 'byteSize', 'published', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isOwnerAdmin() && isValidId(imageId);
+    }
+  }
+}
