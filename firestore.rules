@@ -41,6 +41,14 @@ service cloud.firestore {
         && (val == '' || val.matches('^https?://.*') || val.matches('^/assets/.*'));
     }
 
+    function isOptionalUrlOrNull(val) {
+      return val == null || isOptionalUrl(val);
+    }
+
+    function isOptionalImageId(val) {
+      return val == null || (val is string && (val == '' || isValidId(val)));
+    }
+
     function isOptionalPathOrUrl(val) {
       return val is string && val.size() <= 500
         && (val == '' || val.matches('^https?://.*') || val.matches('^/[^/].*'));
@@ -100,7 +108,7 @@ service cloud.firestore {
           'id', 'title', 'status', 'summary', 'details',
           'problem', 'built', 'takeaway', 'stack',
           'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
-          'featured', 'published', 'order', 'updatedAt', 'updatedBy'
+          'featured', 'published', 'hidden', 'order', 'updatedAt', 'updatedBy'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -114,11 +122,12 @@ service cloud.firestore {
         && (!('stack' in data) || (data.stack is list && data.stack.size() <= 15 && (data.stack.size() == 0 || data.stack[0] is string)))
         && (!('liveUrl' in data) || isOptionalUrl(data.liveUrl))
         && (!('codeUrl' in data) || isOptionalUrl(data.codeUrl))
-        && (!('imageId' in data) || (data.imageId is string && (data.imageId == '' || isValidId(data.imageId))))
-        && (!('imageUrl' in data) || isOptionalUrl(data.imageUrl))
+        && (!('imageId' in data) || isOptionalImageId(data.imageId))
+        && (!('imageUrl' in data) || isOptionalUrlOrNull(data.imageUrl))
         && (!('previewKind' in data) || data.previewKind in ['portal', 'ats', 'api', 'tasks', 'banking'])
         && data.featured is bool
         && data.published is bool
+        && (!('hidden' in data) || data.hidden is bool)
         && data.order is number && data.order >= -1000 && data.order <= 10000
         && data.updatedAt == request.time
         && data.updatedBy == request.auth.uid;
@@ -128,18 +137,20 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'title', 'order', 'published', 'updatedAt', 'updatedBy'])
         && data.keys().hasOnly([
           'id', 'title', 'issuer', 'date', 'imageUrl', 'imageId',
-          'verifyUrl', 'order', 'published', 'updatedAt', 'updatedBy'
+          'verifyUrl', 'order', 'featured', 'published', 'hidden', 'updatedAt', 'updatedBy'
         ])
         && data.id == docId
         && isValidId(data.id)
         && isOptionalString(data.title, 180) && data.title.size() >= 1
         && (!('issuer' in data) || isOptionalString(data.issuer, 160))
         && (!('date' in data) || isOptionalString(data.date, 80))
-        && (!('imageUrl' in data) || isOptionalUrl(data.imageUrl))
-        && (!('imageId' in data) || (data.imageId is string && (data.imageId == '' || isValidId(data.imageId))))
+        && (!('imageUrl' in data) || isOptionalUrlOrNull(data.imageUrl))
+        && (!('imageId' in data) || isOptionalImageId(data.imageId))
         && (!('verifyUrl' in data) || isOptionalUrl(data.verifyUrl))
         && data.order is number && data.order >= -1000 && data.order <= 10000
+        && (!('featured' in data) || data.featured is bool)
         && data.published is bool
+        && (!('hidden' in data) || data.hidden is bool)
         && data.updatedAt == request.time
         && data.updatedBy == request.auth.uid;
     }
@@ -193,7 +204,7 @@ service cloud.firestore {
           'title', 'status', 'summary', 'details',
           'problem', 'built', 'takeaway', 'stack',
           'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
-          'featured', 'published', 'order', 'updatedAt', 'updatedBy'
+          'featured', 'published', 'hidden', 'order', 'updatedAt', 'updatedBy'
         ]);
       allow delete: if isOwnerAdmin() && isValidId(projectId);
     }
@@ -207,7 +218,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'issuer', 'date', 'imageUrl', 'imageId',
-          'verifyUrl', 'order', 'published', 'updatedAt', 'updatedBy'
+          'verifyUrl', 'order', 'featured', 'published', 'hidden', 'updatedAt', 'updatedBy'
         ]);
       allow delete: if isOwnerAdmin() && isValidId(certId);
     }

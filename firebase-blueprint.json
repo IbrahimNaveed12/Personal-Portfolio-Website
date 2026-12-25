@@ -61,6 +61,7 @@
         },
         "featured": { "type": "boolean" },
         "published": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
         "order": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "maxLength": 128 }
@@ -80,7 +81,9 @@
         "imageId": { "type": "string", "maxLength": 128 },
         "verifyUrl": { "type": "string", "maxLength": 500 },
         "order": { "type": "number" },
+        "featured": { "type": "boolean" },
         "published": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "maxLength": 128 }
       },

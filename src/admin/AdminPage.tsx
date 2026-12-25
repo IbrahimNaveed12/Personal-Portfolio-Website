@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   Plus,
   Save,
   Trash2,
@@ -29,9 +30,11 @@ import { ADMIN_EMAIL, auth, googleProvider } from '../lib/firebase';
 import { compressImageInBrowser } from '../lib/imageCompressor';
 import {
   deleteCertification,
+  deleteImageAsset,
   deleteProject,
   importSeedOnce,
   loadAdminData,
+  resolveImageDataUrl,
   saveCertification,
   saveImageAsset,
   saveProject,
@@ -90,6 +93,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
   const [stackText, setStackText] = useState(SEED_PROFILE.stack.join(', '));
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [certs, setCerts] = useState<CertificationItem[]>([]);
+  const [projectPreviews, setProjectPreviews] = useState<Record<string, string>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const isAuthorized = Boolean(
@@ -170,6 +174,39 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       refreshData();
     }
   }, [authReady, isAuthorized]);
+
+  // Resolve uploaded Firestore WebP thumbnails for projects in /admin
+  const projectImageKey = projects.map((p) => `${p.id}:${p.imageId || ''}`).join('|');
+  useEffect(() => {
+    let cancelled = false;
+    const toLoad = projects.filter((p) => p.imageId && !projectPreviews[p.imageId]);
+    if (toLoad.length === 0) return;
+
+    Promise.all(
+      toLoad.map(async (p) => {
+        const imgId = p.imageId as string;
+        const dataUrl = await resolveImageDataUrl(imgId);
+        return [imgId, dataUrl] as const;
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setProjectPreviews((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const [imgId, dataUrl] of entries) {
+          if (dataUrl && next[imgId] !== dataUrl) {
+            next[imgId] = dataUrl;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectImageKey]);
 
   const handleSignIn = async () => {
     setErrorMessage('');
@@ -294,6 +331,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       imageUrl: '',
       featured: true,
       published: false,
+      hidden: false,
       order: projects.length,
       previewKind: 'portal',
     };
@@ -312,6 +350,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       // Do not share Firestore imageId blob between original and clone so deleting one won't affect the other
       imageId: '',
       published: false,
+      hidden: false,
     };
     setProjects((prev) => {
       const copy = [...prev];
@@ -378,11 +417,55 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       );
       updateProjectField(idx, 'imageId', imageId);
       updateProjectField(idx, 'imageUrl', '');
+      setProjectPreviews((prev) => ({ ...prev, [imageId]: compressed.dataUrl }));
       setStatusMessage(
         `Uploaded compressed image (${Math.round(compressed.byteSize / 1024)} KB). Click Save project to link it.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setBusyMessage('');
+    }
+  };
+
+  const handleRemoveProjectImage = async (idx: number) => {
+    const proj = projects[idx];
+    if (!proj) return;
+    const oldImageId = proj.imageId || '';
+    const updatedProj: ProjectItem = {
+      ...proj,
+      imageId: '',
+      imageUrl: '',
+      order: idx,
+    };
+
+    setBusyMessage(`Removing image from "${proj.title}"…`);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await saveProject(updatedProj);
+      const stillReferenced = projects.some(
+        (p, i) => i !== idx && p.imageId && p.imageId === oldImageId
+      );
+      if (oldImageId && !stillReferenced) {
+        await deleteImageAsset(oldImageId);
+      }
+      setProjects((prev) =>
+        prev.map((p, i) => (i === idx ? { ...p, imageId: '', imageUrl: '' } : p))
+      );
+      if (oldImageId) {
+        setProjectPreviews((prev) => {
+          const next = { ...prev };
+          delete next[oldImageId];
+          return next;
+        });
+      }
+      markSavedNow();
+      setStatusMessage(
+        `Removed image from "${proj.title}". The public card now falls back to its schematic preview.`
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to remove project image.');
     } finally {
       setBusyMessage('');
     }
@@ -421,7 +504,9 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       imageId: '',
       verifyUrl: '',
       order: certs.length + 1,
+      featured: true,
       published: false,
+      hidden: false,
     };
     setCerts((prev) => [...prev, newCert]);
     setDirty(true);
@@ -435,7 +520,9 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       id: `cert-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
       title: `${source.title || 'Certificate'} (Copy)`,
       imageId: '',
+      featured: source.featured !== false,
       published: false,
+      hidden: false,
     };
     setCerts((prev) => {
       const copy = [...prev];
@@ -1566,7 +1653,13 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     </p>
                   )}
 
-                  {projects.map((proj, idx) => (
+                  {projects.map((proj, idx) => {
+                    const projectPreviewSrc =
+                      (proj.imageId && projectPreviews[proj.imageId]) || proj.imageUrl || '';
+                    const hasProjectImage = Boolean(proj.imageId || proj.imageUrl);
+                    const isHidden = Boolean(proj.hidden);
+
+                    return (
                     <div
                       key={proj.id}
                       draggable
@@ -1576,12 +1669,24 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         if (dragIndex !== null) moveProject(dragIndex, idx);
                         setDragIndex(null);
                       }}
-                      className="border border-[var(--rule-strong)] bg-[var(--band)] p-5 space-y-4"
+                      className={`border p-5 space-y-4 ${
+                        isHidden
+                          ? 'border-dashed border-[var(--rule-strong)] bg-[var(--band)] opacity-85'
+                          : 'border-[var(--rule-strong)] bg-[var(--band)]'
+                      }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
-                        <span className="font-display font-bold text-base">
-                          {idx + 1}. {proj.title || 'Untitled'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-display font-bold text-base">
+                            {idx + 1}. {proj.title || 'Untitled'}
+                          </span>
+                          {isHidden && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink-muted)]">
+                              <EyeOff className="w-3 h-3" aria-hidden="true" />
+                              <span>Hidden</span>
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
@@ -1749,6 +1854,46 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                             className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
                           />
                         </label>
+
+                        {/* Project screenshot URL / preview / Remove image */}
+                        <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+                          <label className="block flex-1 w-full space-y-1">
+                            <span className="text-xs text-[var(--ink-muted)]">
+                              Screenshot image URL (optional, https://... or /assets/...)
+                            </span>
+                            <input
+                              value={proj.imageUrl || ''}
+                              onChange={(e) => updateProjectField(idx, 'imageUrl', e.target.value)}
+                              placeholder="Leave blank to use uploaded WebP or schematic preview"
+                              className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
+                            />
+                          </label>
+
+                          {hasProjectImage && (
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              {projectPreviewSrc && (
+                                <div className="w-20 aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden shrink-0">
+                                  <img
+                                    src={projectPreviewSrc}
+                                    alt={`${proj.title || 'Project'} preview`}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleRemoveProjectImage(idx)}
+                                disabled={Boolean(busyMessage)}
+                                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>Remove image</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[var(--rule)]">
@@ -1772,6 +1917,16 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                             />
                             <span className="text-xs sm:text-sm">Featured</span>
                           </label>
+                          <label className="inline-flex items-center gap-2 min-h-[40px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isHidden}
+                              onChange={(e) => updateProjectField(idx, 'hidden', e.target.checked)}
+                            />
+                            <span className="text-xs sm:text-sm">
+                              {isHidden ? 'Hidden' : 'Hide'}
+                            </span>
+                          </label>
                           <label className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-medium text-[var(--accent)] cursor-pointer hover:underline">
                             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Upload WebP (&lt;200KB)</span>
@@ -1779,7 +1934,11 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                               type="file"
                               accept="image/*"
                               className="hidden"
-                              onChange={(e) => handleProjectImageUpload(idx, e.target.files?.[0])}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleProjectImageUpload(idx, file);
+                              }}
                             />
                           </label>
                           {proj.imageId && (
@@ -1797,7 +1956,8 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Additional / Archive Repos */}
@@ -1917,15 +2077,30 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                   </p>
                 )}
 
-                {certs.map((cert, idx) => (
+                {certs.map((cert, idx) => {
+                  const isHidden = Boolean(cert.hidden);
+                  const isFeatured = cert.featured !== false;
+                  return (
                   <div
                     key={cert.id}
-                    className="border border-[var(--rule-strong)] bg-[var(--band)] p-5 space-y-4"
+                    className={`border p-5 space-y-4 ${
+                      isHidden
+                        ? 'border-dashed border-[var(--rule-strong)] bg-[var(--band)] opacity-85'
+                        : 'border-[var(--rule-strong)] bg-[var(--band)]'
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
-                      <span className="font-display font-bold text-base">
-                        {idx + 1}. {cert.title || 'Untitled'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="font-display font-bold text-base">
+                          {idx + 1}. {cert.title || 'Untitled'}
+                        </span>
+                        {isHidden && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink-muted)]">
+                            <EyeOff className="w-3 h-3" aria-hidden="true" />
+                            <span>Hidden</span>
+                          </span>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
@@ -2029,6 +2204,24 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         >
                           {cert.published ? 'Published' : 'Draft — click to publish'}
                         </button>
+                        <label className="inline-flex items-center gap-2 min-h-[40px] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isFeatured}
+                            onChange={(e) => updateCertField(idx, 'featured', e.target.checked)}
+                          />
+                          <span className="text-xs sm:text-sm">Featured</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 min-h-[40px] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isHidden}
+                            onChange={(e) => updateCertField(idx, 'hidden', e.target.checked)}
+                          />
+                          <span className="text-xs sm:text-sm">
+                            {isHidden ? 'Hidden' : 'Hide'}
+                          </span>
+                        </label>
                         <label className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-medium text-[var(--accent)] cursor-pointer hover:underline">
                           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Upload image (~1600px)</span>
@@ -2036,7 +2229,11 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={(e) => handleCertImageUpload(idx, e.target.files?.[0])}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              void handleCertImageUpload(idx, file);
+                            }}
                           />
                         </label>
                         {cert.imageId && (
@@ -2054,7 +2251,8 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

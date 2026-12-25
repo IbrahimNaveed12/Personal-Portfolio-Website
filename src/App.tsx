@@ -185,7 +185,10 @@ function PublicPortfolio({
   );
 
   const jamwahOfferCert = useMemo(
-    () => profile.certifications.find((c) => c.published && isOfferLetterCert(c)) ?? null,
+    () =>
+      profile.certifications.find(
+        (c) => c.published && c.hidden !== true && isOfferLetterCert(c)
+      ) ?? null,
     [profile.certifications]
   );
 

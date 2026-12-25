@@ -125,35 +125,25 @@ export function subscribePublicPortfolio(
     const baseMoreWork = Array.isArray(latestSite.moreWork)
       ? latestSite.moreWork
       : SEED_PROFILE.moreWork;
-    const baseMoreIds = new Set(baseMoreWork.map((m) => m.id));
-    const extraNonFeatured =
-      latestProjects !== null
-        ? latestProjects
-            .filter((p) => !p.featured && !baseMoreIds.has(p.id))
-            .map((p) => ({
-              id: p.id,
-              title: p.title,
-              summary: p.summary,
-              liveUrl: p.liveUrl,
-              codeUrl: p.codeUrl,
-              published: p.published !== false,
-            }))
-        : [];
 
     const merged: ProfileSeed = {
       ...SEED_PROFILE,
       ...latestSite,
+      // Pass all visible (published & not hidden) projects so ProjectsSection can split
+      // featured vs. collapsible "Show more" while preserving previews & case-study modals.
       featuredProjects:
         latestProjects !== null
           ? latestProjects
-              .filter((p) => p.featured)
+              .filter((p) => p.published !== false && p.hidden !== true)
               .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-          : SEED_PROFILE.featuredProjects,
-      moreWork: [...baseMoreWork, ...extraNonFeatured].filter((m) => m.published !== false),
+          : SEED_PROFILE.featuredProjects.filter((p) => p.published !== false && p.hidden !== true),
+      moreWork: baseMoreWork.filter((m) => m.published !== false),
       certifications:
         latestCerts !== null
-          ? [...latestCerts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-          : SEED_PROFILE.certifications,
+          ? latestCerts
+              .filter((c) => c.published !== false && c.hidden !== true)
+              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          : SEED_PROFILE.certifications.filter((c) => c.published !== false && c.hidden !== true),
     };
     onUpdate(merged);
   };
@@ -229,6 +219,7 @@ export function subscribePublicPortfolio(
           imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
           featured: Boolean(d.featured),
           published: Boolean(d.published),
+          hidden: Boolean(d.hidden),
           order: typeof d.order === 'number' ? d.order : 0,
           previewKind: d.previewKind || 'portal',
         };
@@ -277,7 +268,9 @@ export function subscribePublicPortfolio(
           imageId: d.imageId ? String(d.imageId) : undefined,
           verifyUrl: String(d.verifyUrl || ''),
           order: typeof d.order === 'number' ? d.order : 0,
+          featured: typeof d.featured === 'boolean' ? d.featured : true,
           published: Boolean(d.published),
+          hidden: Boolean(d.hidden),
         };
       });
 
@@ -356,6 +349,7 @@ export async function loadAdminData(): Promise<{
           imageUrl: d.imageUrl ? String(d.imageUrl) : '',
           featured: Boolean(d.featured),
           published: Boolean(d.published),
+          hidden: Boolean(d.hidden),
           order: typeof d.order === 'number' ? d.order : 0,
           previewKind: d.previewKind || 'portal',
         };
@@ -380,7 +374,9 @@ export async function loadAdminData(): Promise<{
           imageId: d.imageId ? String(d.imageId) : '',
           verifyUrl: String(d.verifyUrl || ''),
           order: typeof d.order === 'number' ? d.order : 0,
+          featured: typeof d.featured === 'boolean' ? d.featured : true,
           published: Boolean(d.published),
+          hidden: Boolean(d.hidden),
         };
       })
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -511,6 +507,17 @@ export async function saveImageAsset(
   }
 }
 
+export async function deleteImageAsset(imageId?: string): Promise<void> {
+  if (!imageId || !/^[a-zA-Z0-9_-]+$/.test(imageId)) return;
+  try {
+    await deleteDoc(doc(db, 'images', imageId));
+  } catch (err) {
+    console.warn(`Could not delete image asset ${imageId}:`, err);
+  } finally {
+    imageDataUrlCache.delete(imageId);
+  }
+}
+
 export async function saveProject(project: ProjectItem): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
@@ -540,6 +547,7 @@ export async function saveProject(project: ProjectItem): Promise<void> {
       previewKind: project.previewKind || 'portal',
       featured: Boolean(project.featured),
       published: isPublished,
+      hidden: Boolean(project.hidden),
       order: Number.isFinite(project.order) ? Number(project.order) : 0,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
@@ -589,7 +597,9 @@ export async function saveCertification(cert: CertificationItem): Promise<void> 
       imageId: validImageId,
       verifyUrl: sanitizeUrl(cert.verifyUrl),
       order: Number.isFinite(cert.order) ? Number(cert.order) : 0,
+      featured: cert.featured !== false,
       published: isPublished,
+      hidden: Boolean(cert.hidden),
       updatedAt: serverTimestamp(),
       updatedBy: uid,
     });
@@ -680,6 +690,7 @@ export async function importSeedOnce(): Promise<string> {
         previewKind: p.previewKind,
         featured: true,
         published: true,
+        hidden: false,
         order: idx,
         updatedAt: serverTimestamp(),
         updatedBy: uid,
@@ -700,7 +711,9 @@ export async function importSeedOnce(): Promise<string> {
         imageId: '',
         verifyUrl: c.verifyUrl || '',
         order: c.order ?? idx + 1,
+        featured: c.featured !== false,
         published: c.published,
+        hidden: Boolean(c.hidden),
         updatedAt: serverTimestamp(),
         updatedBy: uid,
       });

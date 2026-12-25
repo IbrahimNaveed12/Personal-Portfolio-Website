@@ -34,6 +34,7 @@ export interface ProjectItem {
   imageUrl?: string;
   featured: boolean;
   published?: boolean;
+  hidden?: boolean;
   order?: number;
   previewKind: 'portal' | 'ats' | 'api' | 'tasks' | 'banking';
 }
@@ -56,7 +57,9 @@ export interface CertificationItem {
   imageId?: string;
   verifyUrl: string;
   order: number;
+  featured?: boolean;
   published: boolean;
+  hidden?: boolean;
 }
 
 export interface CommunityItem {
@@ -156,28 +159,26 @@ export function computeLiveStats(
   const projectList = allProjects ?? profile.featuredProjects;
   const certList = allCerts ?? profile.certifications;
 
-  const publishedFeatured = projectList.filter(
-    (p) => p.published !== false && p.featured !== false
-  ).length;
+  const visibleProjects = projectList.filter(
+    (p) => p.published !== false && p.hidden !== true
+  );
+  const publishedFeatured = visibleProjects.filter((p) => p.featured !== false).length;
 
   const featuredIds = new Set(
-    projectList.filter((p) => p.featured !== false).map((p) => p.id)
+    visibleProjects.filter((p) => p.featured !== false).map((p) => p.id)
   );
   const publishedMoreWork = profile.moreWork.filter(
     (m) => m.published !== false && !featuredIds.has(m.id)
   ).length;
-  const publishedNonFeaturedProjects = allProjects
-    ? allProjects.filter((p) => p.published !== false && p.featured === false).length
-    : 0;
   const moreWorkIds = new Set(profile.moreWork.map((m) => m.id));
-  const extraNonFeatured = allProjects
-    ? allProjects.filter(
-        (p) => p.published !== false && p.featured === false && !moreWorkIds.has(p.id)
-      ).length
-    : publishedNonFeaturedProjects;
+  const extraNonFeatured = visibleProjects.filter(
+    (p) => p.featured === false && !moreWorkIds.has(p.id)
+  ).length;
   const totalRepos = publishedMoreWork + extraNonFeatured;
 
-  const publishedCerts = certList.filter((c) => c.published !== false);
+  const publishedCerts = certList.filter(
+    (c) => c.published !== false && c.hidden !== true
+  );
   const letterCount = publishedCerts.filter(isOfferLetterCert).length;
   const certCount = publishedCerts.length - letterCount;
   const credentialsTotal = publishedCerts.length;
@@ -425,7 +426,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_033ea933.png',
       verifyUrl: 'https://jamwah-website.onrender.com/verify/JW-2026-0017',
       order: 1,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-python-to-ai',
@@ -435,7 +438,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/9a979867-3870-47ba-9952-9c35fe26b190_aa277d0d.png',
       verifyUrl: 'https://credsverse.com/credentials/9a979867-3870-47ba-9952-9c35fe26b190?preview=1',
       order: 2,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-google-genai',
@@ -445,7 +450,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_34e389f2.png',
       verifyUrl: 'https://www.coursera.org/account/accomplishments/verify/GSLDU1GTCAW2',
       order: 3,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-codelogix-genai',
@@ -455,7 +462,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_fe5e9358.png',
       verifyUrl: '',
       order: 4,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-combine-agentic',
@@ -465,7 +474,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_ad59e6c9.png',
       verifyUrl: '',
       order: 5,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-msa-ai',
@@ -475,7 +486,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_cc306d3e.png',
       verifyUrl: '',
       order: 6,
+      featured: true,
       published: true,
+      hidden: false,
     },
     {
       id: 'cert-mslearn-git',
@@ -485,7 +498,9 @@ export const SEED_PROFILE: ProfileSeed = {
       imageUrl: '/assets/aistudio/image_be8b1a89.png',
       verifyUrl: '',
       order: 7,
+      featured: true,
       published: true,
+      hidden: false,
     },
   ],
   education: [

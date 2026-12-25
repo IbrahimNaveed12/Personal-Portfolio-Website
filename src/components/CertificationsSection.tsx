@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import type { CertificationItem } from '../data/seed';
 
 interface CertificationsSectionProps {
@@ -20,19 +20,20 @@ export function CertificationsSection({
   const sectionBg = surface === 'band' ? 'bg-[var(--band)] band-ledger' : 'bg-[var(--paper)]';
   const cardBg = surface === 'band' ? 'bg-[var(--paper)]' : 'bg-[var(--band)]';
   const published = items
-    .filter((item) => item.published && !excludeIds.includes(item.id))
+    .filter((item) => item.published && item.hidden !== true && !excludeIds.includes(item.id))
     .sort((a, b) => a.order - b.order);
+
+  const featuredCerts = published.filter((c) => c.featured !== false);
+  const extraCerts = published.filter((c) => c.featured === false);
 
   const [activeCert, setActiveCert] = useState<CertificationItem | null>(null);
   const [portraitMap, setPortraitMap] = useState<Record<string, boolean>>({});
+  const [showMoreCerts, setShowMoreCerts] = useState(false);
 
   const isPortrait = (cert: CertificationItem) => {
     if (cert.id in portraitMap) return portraitMap[cert.id];
     return cert.id === 'cert-jamwah-offer';
   };
-
-  const portraitItems = published.filter((c) => isPortrait(c));
-  const landscapeItems = published.filter((c) => !isPortrait(c));
 
   const openCert = (cert: CertificationItem) => {
     setActiveCert(cert);
@@ -49,42 +50,12 @@ export function CertificationsSection({
     setPortraitMap((prev) => (prev[id] === isTall ? prev : { ...prev, [id]: isTall }));
   };
 
-  return (
-    <section
-      id="certifications"
-      className={`relative w-full ${sectionBg} overflow-x-clip scroll-mt-16`}
-    >
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-      />
+  const renderCertGroup = (group: CertificationItem[]) => {
+    const portraitItems = group.filter((c) => isPortrait(c));
+    const landscapeItems = group.filter((c) => !isPortrait(c));
 
-      <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-10 border-b border-[var(--rule-strong)]">
-          <div className="space-y-3">
-            <h2
-              className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
-              style={{
-                fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
-                fontVariationSettings: "'wdth' 96",
-              }}
-            >
-              Certifications
-            </h2>
-            <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[54ch]">
-              Tap any document to open it full screen and zoom in.
-            </p>
-          </div>
-          <p className="text-sm text-[var(--ink-muted)] tabular-nums shrink-0">
-            {published.length} listed
-          </p>
-        </div>
-
-        {/* Dedicated portrait row (e.g. Jamwah Studios A4 offer letter) so zero dark bars appear */}
+    return (
+      <>
         {portraitItems.length > 0 && (
           <div className="mt-10 space-y-6">
             {portraitItems.map((cert) => (
@@ -163,81 +134,152 @@ export function CertificationsSection({
           </div>
         )}
 
-        {/* Landscape certificate gallery framed cleanly on archival white mattes */}
-        <div className="mt-6 sm:mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {landscapeItems.map((cert) => (
-            <article
-              key={cert.id}
-              className={`h-full flex flex-col ${cardBg} border border-[var(--rule-strong)]`}
-            >
-              <button
-                type="button"
-                onClick={() => openCert(cert)}
-                className="w-full text-left flex-1 flex flex-col p-4 sm:p-5 cursor-pointer group focus-visible:outline-2"
+        {landscapeItems.length > 0 && (
+          <div className="mt-6 sm:mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {landscapeItems.map((cert) => (
+              <article
+                key={cert.id}
+                className={`h-full flex flex-col ${cardBg} border border-[var(--rule-strong)]`}
               >
-                {/* White matte matching A4 landscape aspect ratio removes dark side bars completely */}
-                <div className="w-full aspect-[1.41/1] bg-white border border-[var(--rule)] overflow-hidden flex items-center justify-center mb-4 p-1.5">
-                  {cert.imageUrl ? (
-                    <img
-                      src={cert.imageUrl}
-                      alt={`${cert.title}${cert.issuer ? ` issued by ${cert.issuer}` : ''} — Muhammad Ibrahim Naveed`}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      onLoad={(e) => handleImgLoad(cert.id, e)}
-                      className="w-full h-full object-contain bg-white"
-                    />
-                  ) : (
-                    <div className="w-full h-full p-5 flex flex-col justify-between border-[3px] border-double border-neutral-300 bg-white">
-                      <span className="text-[11px] font-code text-neutral-500">
-                        CERTIFICATE
-                      </span>
-                      <p className="font-display font-bold text-base sm:text-lg text-neutral-900 leading-snug [text-wrap:balance]">
-                        {cert.title}
-                      </p>
-                      <span className="text-xs text-neutral-500">
-                        Image not uploaded yet
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 w-full mt-auto">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <h3 className="font-display font-bold text-base sm:text-lg text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors leading-snug">
-                      {cert.title}
-                    </h3>
-                    <Maximize2
-                      className="w-4 h-4 text-[var(--ink-muted)] group-hover:text-[var(--accent)] shrink-0 mt-1"
-                      aria-hidden="true"
-                    />
+                <button
+                  type="button"
+                  onClick={() => openCert(cert)}
+                  className="w-full text-left flex-1 flex flex-col p-4 sm:p-5 cursor-pointer group focus-visible:outline-2"
+                >
+                  <div className="w-full aspect-[1.41/1] bg-white border border-[var(--rule)] overflow-hidden flex items-center justify-center mb-4 p-1.5">
+                    {cert.imageUrl ? (
+                      <img
+                        src={cert.imageUrl}
+                        alt={`${cert.title}${cert.issuer ? ` issued by ${cert.issuer}` : ''} — Muhammad Ibrahim Naveed`}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onLoad={(e) => handleImgLoad(cert.id, e)}
+                        className="w-full h-full object-contain bg-white"
+                      />
+                    ) : (
+                      <div className="w-full h-full p-5 flex flex-col justify-between border-[3px] border-double border-neutral-300 bg-white">
+                        <span className="text-[11px] font-code text-neutral-500">
+                          CERTIFICATE
+                        </span>
+                        <p className="font-display font-bold text-base sm:text-lg text-neutral-900 leading-snug [text-wrap:balance]">
+                          {cert.title}
+                        </p>
+                        <span className="text-xs text-neutral-500">
+                          Image not uploaded yet
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {(cert.issuer || cert.date) && (
-                    <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-snug">
-                      {cert.issuer}
-                      {cert.issuer && cert.date && <span className="mx-1.5">·</span>}
-                      {cert.date}
-                    </p>
-                  )}
-                </div>
-              </button>
+                  <div className="space-y-1.5 w-full mt-auto">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <h3 className="font-display font-bold text-base sm:text-lg text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors leading-snug">
+                        {cert.title}
+                      </h3>
+                      <Maximize2
+                        className="w-4 h-4 text-[var(--ink-muted)] group-hover:text-[var(--accent)] shrink-0 mt-1"
+                        aria-hidden="true"
+                      />
+                    </div>
 
-              {cert.verifyUrl && (
-                <div className="mt-auto px-4 sm:px-5 py-2 border-t border-[var(--rule)]">
-                  <a
-                    href={cert.verifyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
-                  >
-                    <span>Verify certificate</span>
-                    <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  </a>
-                </div>
-              )}
-            </article>
-          ))}
+                    {(cert.issuer || cert.date) && (
+                      <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-snug">
+                        {cert.issuer}
+                        {cert.issuer && cert.date && <span className="mx-1.5">·</span>}
+                        {cert.date}
+                      </p>
+                    )}
+                  </div>
+                </button>
+
+                {cert.verifyUrl && (
+                  <div className="mt-auto px-4 sm:px-5 py-2 border-t border-[var(--rule)]">
+                    <a
+                      href={cert.verifyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
+                    >
+                      <span>Verify certificate</span>
+                      <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <section
+      id="certifications"
+      className={`relative w-full ${sectionBg} overflow-x-clip scroll-mt-16`}
+    >
+      <div
+        aria-hidden="true"
+        className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
+      />
+      <div
+        aria-hidden="true"
+        className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
+      />
+
+      <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-10 border-b border-[var(--rule-strong)]">
+          <div className="space-y-3">
+            <h2
+              className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
+              style={{
+                fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
+                fontVariationSettings: "'wdth' 96",
+              }}
+            >
+              Certifications
+            </h2>
+            <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[54ch]">
+              Tap any document to open it full screen and zoom in.
+            </p>
+          </div>
+          <p className="text-sm text-[var(--ink-muted)] tabular-nums shrink-0">
+            {extraCerts.length > 0
+              ? `${featuredCerts.length} featured · ${extraCerts.length} more`
+              : `${published.length} listed`}
+          </p>
         </div>
+
+        {/* Main featured certificates */}
+        {featuredCerts.length > 0 && renderCertGroup(featuredCerts)}
+
+        {/* Collapsible non-featured certificates ("Show more" / "Show less") */}
+        {extraCerts.length > 0 && (
+          <div className="mt-10 space-y-2">
+            <div className="flex justify-center sm:justify-start">
+              <button
+                type="button"
+                aria-expanded={showMoreCerts}
+                aria-controls="more-certifications-list"
+                onClick={() => setShowMoreCerts((prev) => !prev)}
+                className="tactile-btn inline-flex items-center gap-2 min-h-[44px] px-5 text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:border-[var(--accent)] active:text-[var(--accent)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>
+                  {showMoreCerts ? 'Show less' : `Show more (${extraCerts.length})`}
+                </span>
+                {showMoreCerts ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {showMoreCerts && (
+              <div id="more-certifications-list">{renderCertGroup(extraCerts)}</div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Full-screen zoomable viewer with archival white document backing */}

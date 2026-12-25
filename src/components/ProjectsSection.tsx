@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { Flip } from 'gsap/Flip';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowUpRight, Code2, Maximize2, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, Code2, Maximize2, X } from 'lucide-react';
 import type { MoreWorkItem, ProjectItem, ProjectStatus } from '../data/seed';
 import { MagneticAction } from './MagneticButton';
 
@@ -43,7 +43,7 @@ function ProjectPreviewArt({
   if (imageUrl && !imgFailed) {
     return (
       <div
-        className="relative w-full aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden"
+        className="project-preview-box relative w-full aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden transition-transform duration-150 group-active:scale-[0.985] group-hover:border-[var(--accent)] group-active:border-[var(--accent)]"
         aria-label={`${title} screenshot`}
       >
         <img
@@ -54,7 +54,7 @@ function ProjectPreviewArt({
           referrerPolicy="no-referrer"
           onLoad={() => ScrollTrigger.refresh()}
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-top"
+          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] group-active:scale-[1.01]"
         />
         <div
           aria-hidden="true"
@@ -74,11 +74,11 @@ function ProjectPreviewArt({
 
   return (
     <div
-      className="relative w-full h-full min-h-[210px] sm:min-h-[250px] border border-[var(--rule-strong)] bg-[var(--paper)] p-4 sm:p-6 flex flex-col justify-between overflow-hidden"
+      className="project-preview-box relative w-full h-full min-h-[210px] sm:min-h-[250px] border border-[var(--rule-strong)] bg-[var(--paper)] p-4 sm:p-6 flex flex-col justify-between overflow-hidden transition-transform duration-150 group-active:scale-[0.985] group-hover:border-[var(--accent)] group-active:border-[var(--accent)]"
       aria-label={`${title} interface preview`}
     >
-      {/* Top window strip */}
-      <div className="flex items-center justify-between pb-3 border-b border-[var(--rule)] text-[11px] font-code text-[var(--ink-muted)]">
+      {/* Top window strip with subtle ambient scan */}
+      <div className="schematic-scan flex items-center justify-between pb-3 border-b border-[var(--rule)] text-[11px] font-code text-[var(--ink-muted)]">
         <span className="truncate">
           {kind === 'portal' && 'pathway-nat / mock-test'}
           {kind === 'ats' && 'hiretrack / pipeline'}
@@ -86,7 +86,11 @@ function ProjectPreviewArt({
           {kind === 'tasks' && 'tasks / filter=open'}
           {kind === 'banking' && 'nexus / pin-guard'}
         </span>
-        <span className="shrink-0 ml-2">
+        <span className="shrink-0 ml-2 inline-flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] schematic-pulse"
+          />
           {kind === 'portal' && '01:29:40'}
           {kind === 'ats' && 'Django'}
           {kind === 'api' && '200 OK'}
@@ -95,7 +99,7 @@ function ProjectPreviewArt({
         </span>
       </div>
 
-      {/* Domain-specific minimal schematic graphic */}
+      {/* Domain-specific minimal schematic graphic with subtle always-on motion */}
       <div className="my-auto py-4 space-y-3">
         {kind === 'portal' && (
           <div className="space-y-2.5">
@@ -104,7 +108,7 @@ function ProjectPreviewArt({
               <div className="h-9 border border-[var(--rule-strong)] flex items-center px-3 text-xs font-code text-[var(--ink-muted)]">
                 A. Option
               </div>
-              <div className="h-9 bg-[var(--accent)] text-[var(--accent-ink)] flex items-center px-3 text-xs font-code">
+              <div className="h-9 bg-[var(--accent)] text-[var(--accent-ink)] flex items-center px-3 text-xs font-code schematic-pulse">
                 B. Selected
               </div>
               <div className="h-9 border border-[var(--rule)] flex items-center px-3 text-xs font-code text-[var(--ink-muted)]">
@@ -123,7 +127,7 @@ function ProjectPreviewArt({
               <div key={col} className="space-y-2 border border-[var(--rule)] p-2.5">
                 <div className="text-[10px] font-code text-[var(--ink-muted)]">{col}</div>
                 <div
-                  className="h-5 w-full"
+                  className={`h-5 w-full ${idx === 1 ? 'schematic-pulse' : ''}`}
                   style={{
                     backgroundColor: idx === 1 ? 'var(--highlight)' : 'var(--band)',
                   }}
@@ -141,7 +145,7 @@ function ProjectPreviewArt({
   "price": "1850",
   "stock": 14,
   "available": true
-}`}
+}`}<span aria-hidden="true" className="schematic-cursor" />
           </pre>
         )}
 
@@ -160,7 +164,7 @@ function ProjectPreviewArt({
                   {row.label}
                 </span>
                 <span
-                  className="text-[10px] font-code shrink-0"
+                  className={`text-[10px] font-code shrink-0 ${!row.done ? 'schematic-pulse' : ''}`}
                   style={{ color: row.done ? 'var(--accent)' : 'var(--ink-muted)' }}
                 >
                   {row.done ? 'DONE' : 'OPEN'}
@@ -178,15 +182,16 @@ function ProjectPreviewArt({
                 {[0, 1, 2, 3].map((dot) => (
                   <div
                     key={dot}
-                    className="w-3 h-3 rounded-full"
+                    className="w-3 h-3 rounded-full schematic-pin-dot"
                     style={{
                       backgroundColor: dot < 2 ? 'var(--accent)' : 'var(--band)',
                       border: '1px solid var(--rule-strong)',
+                      animationDelay: `${dot * 0.35}s`,
                     }}
                   />
                 ))}
               </div>
-              <div className="h-1.5 w-2/3 bg-[var(--highlight)]" />
+              <div className="h-1.5 w-2/3 bg-[var(--highlight)] schematic-pulse" />
             </div>
             <div className="col-span-5 grid grid-cols-3 gap-1">
               {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -232,39 +237,110 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
   const modalRef = useRef<HTMLDivElement | null>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [showMoreProjects, setShowMoreProjects] = useState(false);
 
-  // Printer-head strip unmasking on scroll (safe visibility default: strips start scaleX(0))
+  const visibleProjects = featured.filter((p) => p.published !== false && p.hidden !== true);
+  const featuredItems = visibleProjects.filter((p) => p.featured !== false);
+  const nonFeaturedItems = visibleProjects.filter((p) => p.featured === false);
+
+  const featuredKey = featuredItems.map((p) => p.id).join('|');
+  const nonFeaturedKey = nonFeaturedItems.map((p) => p.id).join('|');
+  const moreWorkKey = moreWork.map((m) => m.id).join('|');
+
+  // Reliable low-threshold scroll entrances + preview strip unmasking for mobile & desktop
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof IntersectionObserver === 'undefined') return;
 
-    const ctx = gsap.context(() => {
-      const sheets = gsap.utils.toArray<HTMLElement>('.project-sheet-item');
-      sheets.forEach((sheet) => {
-        const strips = sheet.querySelectorAll<HTMLElement>('.preview-strip');
-        if (!strips.length) return;
+    const seenCards = new WeakSet<Element>();
+    const seenPreviews = new WeakSet<Element>();
+    const seenRows = new WeakSet<Element>();
 
-        gsap.fromTo(
-          strips,
-          { scaleX: 1 },
-          {
-            scaleX: 0,
-            duration: 0.55,
-            stagger: 0.055,
-            ease: 'power3.out',
-            scrollTrigger: {
-              trigger: sheet,
-              start: 'top 84%',
-              once: true,
-            },
-          }
-        );
-      });
-    }, section);
+    const cardObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting || seenCards.has(entry.target)) return;
+          seenCards.add(entry.target);
+          cardObserver.unobserve(entry.target);
+          gsap.fromTo(
+            entry.target,
+            { y: 20, opacity: 0.72 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.5,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+            }
+          );
+        });
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -2% 0px' }
+    );
 
-    return () => ctx.revert();
-  }, []);
+    const previewObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting || seenPreviews.has(entry.target)) return;
+          seenPreviews.add(entry.target);
+          previewObserver.unobserve(entry.target);
+          const strips = entry.target.querySelectorAll<HTMLElement>('.preview-strip');
+          if (!strips.length) return;
+          gsap.fromTo(
+            strips,
+            { scaleX: 1 },
+            {
+              scaleX: 0,
+              duration: 0.55,
+              stagger: 0.055,
+              ease: 'power3.out',
+            }
+          );
+        });
+      },
+      { threshold: 0.05, rootMargin: '0px 0px -2% 0px' }
+    );
+
+    const rowObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry, idx) => {
+          if (!entry.isIntersecting || seenRows.has(entry.target)) return;
+          seenRows.add(entry.target);
+          rowObserver.unobserve(entry.target);
+          gsap.fromTo(
+            entry.target,
+            { y: 12, opacity: 0.7 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.4,
+              delay: Math.min(idx * 0.04, 0.16),
+              ease: 'power2.out',
+              clearProps: 'transform,opacity',
+            }
+          );
+        });
+      },
+      { threshold: 0.05 }
+    );
+
+    const sheets = section.querySelectorAll<HTMLElement>('.project-sheet-item');
+    sheets.forEach((sheet) => cardObserver.observe(sheet));
+
+    const previews = section.querySelectorAll<HTMLElement>('.project-preview-box');
+    previews.forEach((box) => previewObserver.observe(box));
+
+    const rows = section.querySelectorAll<HTMLElement>('.project-more-row');
+    rows.forEach((row) => rowObserver.observe(row));
+
+    return () => {
+      cardObserver.disconnect();
+      previewObserver.disconnect();
+      rowObserver.disconnect();
+    };
+  }, [featuredKey, nonFeaturedKey, moreWorkKey, showMoreProjects]);
 
   // Open detail modal with GSAP Flip motion
   const openProject = (project: ProjectItem, e: React.MouseEvent<HTMLElement>) => {
@@ -312,11 +388,11 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
     };
   }, [selectedProject]);
 
-  // Refresh ScrollTrigger once cards mount
+  // Refresh ScrollTrigger once cards mount or expand
   useEffect(() => {
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
-  }, [featured.length]);
+  }, [featuredItems.length, nonFeaturedItems.length, showMoreProjects]);
 
   return (
     <section
@@ -351,27 +427,31 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
             </p>
           </div>
           <p className="text-sm font-medium text-[var(--ink-muted)] tabular-nums shrink-0">
-            {featured.length} featured · {moreWork.length} more
+            {featuredItems.length} featured
+            {nonFeaturedItems.length + moreWork.length > 0
+              ? ` · ${nonFeaturedItems.length + moreWork.length} more`
+              : ''}
           </p>
         </div>
 
-        {/* Stacking full-width project sheets */}
-        <div className="mt-10 sm:mt-12 space-y-6 sm:space-y-8">
-          {featured.map((project, index) => {
-            const topOffset = 68 + index * 8;
-            const statusLabel = getStatusLabel(project.status);
-            const hasHighlightBg = project.status === 'publishing soon';
-            const cardStack = (project.stack || []).slice(0, 5);
+        {/* Stacking full-width featured project sheets */}
+        {featuredItems.length > 0 && (
+          <div className="mt-10 sm:mt-12 space-y-6 sm:space-y-8">
+            {featuredItems.map((project, index) => {
+              const topOffset = 68 + index * 8;
+              const statusLabel = getStatusLabel(project.status);
+              const hasHighlightBg = project.status === 'publishing soon';
+              const cardStack = (project.stack || []).slice(0, 5);
 
-            return (
-              <article
-                key={project.id}
-                className={`project-sheet-item relative lg:sticky ${cardBg} border border-[var(--rule-strong)] transition-colors`}
-                style={{
-                  top: `${topOffset}px`,
-                  zIndex: 10 + index,
-                }}
-              >
+              return (
+                <article
+                  key={project.id}
+                  className={`project-sheet-item relative lg:sticky ${cardBg} border border-[var(--rule-strong)] transition-colors`}
+                  style={{
+                    top: `${topOffset}px`,
+                    zIndex: 10 + index,
+                  }}
+                >
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 p-5 sm:p-6 lg:p-8 items-stretch">
                   {/* Left: Editorial details */}
                   <div className="lg:col-span-7 flex flex-col justify-between gap-5">
@@ -407,7 +487,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                         <button
                           type="button"
                           onClick={(e) => openProject(project, e)}
-                          className="text-left hover:text-[var(--accent)] transition-colors cursor-pointer"
+                          className="text-left hover:text-[var(--accent)] active:text-[var(--accent)] transition-colors cursor-pointer"
                         >
                           {project.title}
                         </button>
@@ -425,7 +505,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                           href={project.liveUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] whitespace-nowrap shrink-0"
+                          className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)] whitespace-nowrap shrink-0"
                         >
                           <span>Live demo</span>
                           <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -437,7 +517,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                           href={project.codeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                          className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:border-[var(--accent)] active:text-[var(--accent)] whitespace-nowrap shrink-0"
                         >
                           <Code2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span>Code</span>
@@ -447,7 +527,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                       <button
                         type="button"
                         onClick={(e) => openProject(project, e)}
-                        className="tactile-btn inline-flex items-center gap-1.5 h-11 px-3 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
+                        className="tactile-btn inline-flex items-center gap-1.5 h-11 px-3 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] active:text-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>Details</span>
@@ -460,7 +540,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
                     type="button"
                     onClick={(e) => openProject(project, e)}
                     aria-label={`Open details for ${project.title}`}
-                    className="lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
+                    className="group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
                   >
                     <ProjectPreviewArt
                       kind={project.previewKind}
@@ -472,7 +552,145 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
               </article>
             );
           })}
-        </div>
+          </div>
+        )}
+
+        {/* Collapsible non-featured projects ("Show more" / "Show less") */}
+        {nonFeaturedItems.length > 0 && (
+          <div className="mt-10 sm:mt-12 space-y-6">
+            <div className="flex justify-center sm:justify-start">
+              <button
+                type="button"
+                aria-expanded={showMoreProjects}
+                aria-controls="more-projects-list"
+                onClick={() => setShowMoreProjects((prev) => !prev)}
+                className="tactile-btn inline-flex items-center gap-2 min-h-[44px] px-5 text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:border-[var(--accent)] active:text-[var(--accent)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>
+                  {showMoreProjects
+                    ? 'Show less'
+                    : `Show more (${nonFeaturedItems.length})`}
+                </span>
+                {showMoreProjects ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {showMoreProjects && (
+              <div id="more-projects-list" className="space-y-6 sm:space-y-8">
+                {nonFeaturedItems.map((project) => {
+                  const statusLabel = getStatusLabel(project.status);
+                  const hasHighlightBg = project.status === 'publishing soon';
+                  const cardStack = (project.stack || []).slice(0, 5);
+
+                  return (
+                    <article
+                      key={project.id}
+                      className={`project-sheet-item relative ${cardBg} border border-[var(--rule-strong)] transition-colors`}
+                    >
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 p-5 sm:p-6 lg:p-8 items-stretch">
+                        <div className="lg:col-span-7 flex flex-col justify-between gap-5">
+                          <div className="space-y-3.5">
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-[var(--ink-muted)]">
+                              <span
+                                className={`font-medium ${
+                                  hasHighlightBg
+                                    ? 'bg-[var(--highlight)] text-[var(--highlight-ink)] px-2 py-0.5'
+                                    : project.status === 'live'
+                                      ? 'text-[var(--accent)]'
+                                      : 'text-[var(--ink)]'
+                                }`}
+                              >
+                                {statusLabel}
+                              </span>
+                              {cardStack.length > 0 && <span aria-hidden="true">·</span>}
+                              {cardStack.map((tech) => (
+                                <span
+                                  key={tech}
+                                  className="text-xs font-medium px-2 py-0.5 border border-[var(--rule)] text-[var(--ink-muted)]"
+                                >
+                                  {tech}
+                                </span>
+                              ))}
+                            </div>
+
+                            <h3
+                              className="font-display font-bold text-[var(--ink)] tracking-[-0.025em] leading-[1.06] [text-wrap:balance]"
+                              style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2.3rem)' }}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => openProject(project, e)}
+                                className="text-left hover:text-[var(--accent)] active:text-[var(--accent)] transition-colors cursor-pointer"
+                              >
+                                {project.title}
+                              </button>
+                            </h3>
+
+                            <p className="text-sm sm:text-base text-[var(--ink-muted)] leading-relaxed max-w-[56ch] line-clamp-2 sm:line-clamp-1">
+                              {project.summary}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 pt-2">
+                            {project.liveUrl && (
+                              <MagneticAction
+                                href={project.liveUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-hover)] whitespace-nowrap shrink-0"
+                              >
+                                <span>Live demo</span>
+                                <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              </MagneticAction>
+                            )}
+
+                            {project.codeUrl && (
+                              <MagneticAction
+                                href={project.codeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] active:border-[var(--accent)] active:text-[var(--accent)] whitespace-nowrap shrink-0"
+                              >
+                                <Code2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                <span>Code</span>
+                              </MagneticAction>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={(e) => openProject(project, e)}
+                              className="tactile-btn inline-flex items-center gap-1.5 h-11 px-3 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] active:text-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Details</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => openProject(project, e)}
+                          aria-label={`Open details for ${project.title}`}
+                          className="group lg:col-span-5 text-left cursor-pointer focus-visible:outline-2"
+                        >
+                          <ProjectPreviewArt
+                            kind={project.previewKind}
+                            title={project.title}
+                            imageUrl={project.imageUrl}
+                          />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* More work — compact hairline list */}
         <div className="mt-20 sm:mt-24 pt-10 border-t border-[var(--rule-strong)]">
@@ -484,7 +702,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
             {moreWork.map((item) => (
               <div
                 key={item.id}
-                className="py-5 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-baseline"
+                className="project-more-row py-5 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-baseline active:bg-[var(--band)]/60"
               >
                 <div className="md:col-span-4 font-medium text-base text-[var(--ink)]">
                   {item.title}
