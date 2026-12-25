@@ -24,6 +24,9 @@ export interface ProjectItem {
   status: ProjectStatus;
   summary: string;
   details: string;
+  problem?: string;
+  built?: string;
+  takeaway?: string;
   stack: string[];
   liveUrl?: string;
   codeUrl?: string;
@@ -67,6 +70,24 @@ export interface FaqItem {
   answer: string;
 }
 
+export interface SectionVisibility {
+  education: boolean;
+  certifications: boolean;
+  whatsapp: boolean;
+}
+
+export interface CustomAskFaq {
+  id: string;
+  keywords: string[];
+  answer: string;
+}
+
+export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
+  education: true,
+  certifications: true,
+  whatsapp: true,
+};
+
 export interface ProfileSeed {
   name: string;
   preferredName: string;
@@ -78,8 +99,12 @@ export interface ProfileSeed {
   about: string;
   email: string;
   whatsappNumber: string;
+  cvUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
+  ogImageUrl?: string;
+  sectionVisibility?: SectionVisibility;
+  customAskFaqs?: CustomAskFaq[];
   links: {
     label: string;
     href: string;
@@ -242,9 +267,17 @@ export const SEED_PROFILE: ProfileSeed = {
     'Software Engineering undergraduate at COMSATS University Islamabad, Lahore Campus, and Django intern at Jamwah Studios. I build web apps with Django, JavaScript and Firebase, from database to live deployment.',
   email: 'ibrahimnaveed00@gmail.com',
   whatsappNumber: '',
+  cvUrl: '',
   seoTitle: 'Muhammad Ibrahim Naveed — Full-Stack Web Developer',
   seoDescription:
     'Official portfolio of Muhammad Ibrahim Naveed, Software Engineering student at COMSATS Lahore and Django intern at Jamwah Studios. Explore projects & skills.',
+  ogImageUrl: 'https://muhammadibrahimnaveed.vercel.app/og-image.jpg',
+  sectionVisibility: {
+    education: true,
+    certifications: true,
+    whatsapp: true,
+  },
+  customAskFaqs: [],
   links: [
     { label: 'GitHub', href: 'https://github.com/IbrahimNaveed12' },
     {

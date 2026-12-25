@@ -10,6 +10,7 @@ interface LookupEntry {
   topic: string;
   keywords: string[];
   answer: string;
+  custom?: boolean;
 }
 
 function buildIndex(profile: ProfileSeed): LookupEntry[] {
@@ -24,7 +25,19 @@ function buildIndex(profile: ProfileSeed): LookupEntry[] {
     .map((e) => `${e.role} at ${e.company} (${e.mode}, ${e.period}). ${e.summary}`)
     .join(' ');
 
-  return [
+  const showEdu = profile.sectionVisibility?.education !== false;
+  const showCerts = profile.sectionVisibility?.certifications !== false;
+
+  const customEntries: LookupEntry[] = (profile.customAskFaqs || [])
+    .filter((item) => item.answer.trim() && item.keywords.length > 0)
+    .map((item, idx) => ({
+      topic: item.keywords[0] || `Custom ${idx + 1}`,
+      keywords: item.keywords.map((k) => k.trim().toLowerCase()).filter(Boolean),
+      answer: item.answer.trim(),
+      custom: true,
+    }));
+
+  const builtInEntries: LookupEntry[] = [
     {
       topic: 'Projects',
       keywords: [
@@ -79,16 +92,48 @@ function buildIndex(profile: ProfileSeed): LookupEntry[] {
       ],
       answer: `Tools and languages listed on this site: ${profile.stack.join(', ')}.`,
     },
-    {
-      topic: 'Education',
-      keywords: ['study', 'studies', 'education', 'degree', 'university', 'comsats', 'college', 'school', 'fccu', 'matric', 'ics', 'bs'],
-      answer: `Education: ${eduText}.`,
-    },
-    {
-      topic: 'Certifications',
-      keywords: ['cert', 'certificate', 'certificates', 'certification', 'certifications', 'workshop', 'microsoft', 'git', 'genai', 'generative'],
-      answer: `Certifications listed: ${certNames}.`,
-    },
+    ...(showEdu
+      ? [
+          {
+            topic: 'Education',
+            keywords: [
+              'study',
+              'studies',
+              'education',
+              'degree',
+              'university',
+              'comsats',
+              'college',
+              'school',
+              'fccu',
+              'matric',
+              'ics',
+              'bs',
+            ],
+            answer: `Education: ${eduText}.`,
+          },
+        ]
+      : []),
+    ...(showCerts
+      ? [
+          {
+            topic: 'Certifications',
+            keywords: [
+              'cert',
+              'certificate',
+              'certificates',
+              'certification',
+              'certifications',
+              'workshop',
+              'microsoft',
+              'git',
+              'genai',
+              'generative',
+            ],
+            answer: `Certifications listed: ${certNames}.`,
+          },
+        ]
+      : []),
     {
       topic: 'Community',
       keywords: ['community', 'hackathon', 'codelogix', 'robotics', 'booklet', 'revision', 'session', 'freshers', 'volunteer'],
@@ -100,6 +145,8 @@ function buildIndex(profile: ProfileSeed): LookupEntry[] {
       answer: `${profile.name} is based in ${profile.location} and is ${profile.status.toLowerCase()}. Email: ${profile.email}.`,
     },
   ];
+
+  return [...customEntries, ...builtInEntries];
 }
 
 function findAnswer(query: string, entries: LookupEntry[]): string {
@@ -113,8 +160,13 @@ function findAnswer(query: string, entries: LookupEntry[]): string {
   for (const entry of entries) {
     let score = 0;
     for (const kw of entry.keywords) {
+      if (!kw) continue;
       if (q.includes(kw)) score += 2;
       if (tokens.includes(kw)) score += 2;
+    }
+    // Owner-defined custom replies take precedence on matches/ties
+    if (score > 0 && entry.custom) {
+      score += 3;
     }
     if (score > bestScore) {
       bestScore = score;
@@ -225,16 +277,19 @@ export function AskPanel({ profile }: AskPanelProps) {
           </form>
 
           <div className="flex flex-wrap gap-1.5">
-            {entries.slice(0, 6).map((entry) => (
-              <button
-                key={entry.topic}
-                type="button"
-                onClick={() => runQuery(entry.topic)}
-                className="tactile-btn min-h-[38px] px-3 text-xs font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
-              >
-                {entry.topic}
-              </button>
-            ))}
+            {entries
+              .filter((e) => !e.custom)
+              .slice(0, 6)
+              .map((entry) => (
+                <button
+                  key={entry.topic}
+                  type="button"
+                  onClick={() => runQuery(entry.topic)}
+                  className="tactile-btn min-h-[38px] px-3 text-xs font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
+                >
+                  {entry.topic}
+                </button>
+              ))}
           </div>
 
           {result && (

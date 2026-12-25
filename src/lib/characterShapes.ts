@@ -87,7 +87,18 @@ export function buildNameGrid(
               let tone: GlyphCell['tone'] = 'ink';
               let char = pickChar(INK_CHARS, gridRow, gridCol);
 
-              if (isHighlightPixel) {
+              if (l === 1 && i === 0 && ch === 'N') {
+                if ((r === 0 && c === 0) || (r === glyphH - 1 && c === glyphW - 1)) {
+                  tone = 'accent';
+                  char = '+';
+                } else if (r === 3) {
+                  tone = 'ink';
+                  char = '=';
+                } else {
+                  tone = 'ink';
+                  char = '#';
+                }
+              } else if (isHighlightPixel) {
                 tone = 'highlight';
                 char = '*';
               } else if (isAccentPixel || (l === 1 && r === glyphH - 1 && (i + c) % 5 === 0)) {

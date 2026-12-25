@@ -34,19 +34,27 @@ function ProjectPreviewArt({
   title: string;
   imageUrl?: string;
 }) {
-  if (imageUrl) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  if (imageUrl && !imgFailed) {
     return (
       <div
-        className="relative w-full h-full min-h-[210px] sm:min-h-[250px] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden"
+        className="relative w-full aspect-[16/10] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden"
         aria-label={`${title} screenshot`}
       >
         <img
           src={imageUrl}
           alt={title}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => ScrollTrigger.refresh()}
-          className="w-full h-full object-cover"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover object-top"
         />
         <div
           aria-hidden="true"
@@ -574,6 +582,43 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
             <p className="text-base text-[var(--ink)] leading-relaxed">
               {selectedProject.details}
             </p>
+
+            {(selectedProject.problem?.trim() ||
+              selectedProject.built?.trim() ||
+              selectedProject.takeaway?.trim()) && (
+              <div className="space-y-3.5 pt-2">
+                {selectedProject.problem?.trim() && (
+                  <div className="border-l-2 border-[var(--accent)] bg-[var(--band)] px-4 py-3 space-y-1">
+                    <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                      Problem
+                    </h4>
+                    <p className="text-sm sm:text-base text-[var(--ink)] leading-relaxed whitespace-pre-line">
+                      {selectedProject.problem.trim()}
+                    </p>
+                  </div>
+                )}
+                {selectedProject.built?.trim() && (
+                  <div className="border-l-2 border-[var(--accent)] bg-[var(--band)] px-4 py-3 space-y-1">
+                    <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                      What I built
+                    </h4>
+                    <p className="text-sm sm:text-base text-[var(--ink)] leading-relaxed whitespace-pre-line">
+                      {selectedProject.built.trim()}
+                    </p>
+                  </div>
+                )}
+                {selectedProject.takeaway?.trim() && (
+                  <div className="border-l-2 border-[var(--highlight)] bg-[var(--band)] px-4 py-3 space-y-1">
+                    <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                      Key takeaway
+                    </h4>
+                    <p className="text-sm sm:text-base text-[var(--ink)] leading-relaxed whitespace-pre-line">
+                      {selectedProject.takeaway.trim()}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {(selectedProject.liveUrl || selectedProject.codeUrl) ? (
               <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[var(--rule)]">

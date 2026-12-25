@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -13,13 +14,16 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DEFAULT_SECTION_VISIBILITY,
   SEED_PROFILE,
   computeLiveStats,
   type CertificationItem,
+  type CustomAskFaq,
   type MoreWorkItem,
   type ProfileSeed,
   type ProjectItem,
   type ProjectStatus,
+  type SectionVisibility,
 } from '../data/seed';
 import { ADMIN_EMAIL, auth, googleProvider } from '../lib/firebase';
 import { compressImageInBrowser } from '../lib/imageCompressor';
@@ -280,6 +284,9 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       status: 'in development',
       summary: '',
       details: '',
+      problem: '',
+      built: '',
+      takeaway: '',
       stack: [],
       liveUrl: '',
       codeUrl: '',
@@ -292,6 +299,31 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     };
     setProjects((prev) => [...prev, newProj]);
     setDirty(true);
+  };
+
+  const duplicateProject = (idx: number) => {
+    const source = projects[idx];
+    if (!source) return;
+    const cloned: ProjectItem = {
+      ...source,
+      id: `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title: `${source.title || 'Project'} (Copy)`,
+      stack: [...(source.stack || [])],
+      // Do not share Firestore imageId blob between original and clone so deleting one won't affect the other
+      imageId: '',
+      published: false,
+    };
+    setProjects((prev) => {
+      const copy = [...prev];
+      copy.splice(idx + 1, 0, cloned);
+      return copy.map((p, i) => ({ ...p, order: i }));
+    });
+    setDirty(true);
+    setStatusMessage(
+      source.imageId
+        ? `Duplicated "${source.title}" as a draft. Re-upload an image if needed, then click Save project.`
+        : `Duplicated "${source.title}" as a draft. Click Save project to store it.`
+    );
   };
 
   const updateProjectField = <K extends keyof ProjectItem>(
@@ -393,6 +425,29 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     };
     setCerts((prev) => [...prev, newCert]);
     setDirty(true);
+  };
+
+  const duplicateCert = (idx: number) => {
+    const source = certs[idx];
+    if (!source) return;
+    const cloned: CertificationItem = {
+      ...source,
+      id: `cert-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title: `${source.title || 'Certificate'} (Copy)`,
+      imageId: '',
+      published: false,
+    };
+    setCerts((prev) => {
+      const copy = [...prev];
+      copy.splice(idx + 1, 0, cloned);
+      return copy.map((c, i) => ({ ...c, order: i + 1 }));
+    });
+    setDirty(true);
+    setStatusMessage(
+      source.imageId
+        ? `Duplicated "${source.title}" as a draft. Re-upload an image if needed, then click Save certificate.`
+        : `Duplicated "${source.title}" as a draft. Click Save certificate to store it.`
+    );
   };
 
   const updateCertField = <K extends keyof CertificationItem>(
@@ -556,6 +611,51 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
   const updateSiteField = <K extends keyof ProfileSeed>(key: K, value: ProfileSeed[K]) => {
     setSite((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
+  };
+
+  const visibility: SectionVisibility = {
+    ...DEFAULT_SECTION_VISIBILITY,
+    ...(site.sectionVisibility || {}),
+  };
+
+  const toggleSectionVisibility = (key: keyof SectionVisibility) => {
+    updateSiteField('sectionVisibility', {
+      ...visibility,
+      [key]: !visibility[key],
+    });
+  };
+
+  const getSocialHref = (label: string): string => {
+    const match = site.links.find((l) => l.label.toLowerCase() === label.toLowerCase());
+    return match ? match.href : '';
+  };
+
+  const updateSocialHref = (label: string, href: string) => {
+    const idx = site.links.findIndex((l) => l.label.toLowerCase() === label.toLowerCase());
+    if (idx >= 0) {
+      const next = [...site.links];
+      next[idx] = { ...next[idx], label, href };
+      updateSiteField('links', next);
+    } else {
+      updateSiteField('links', [...site.links, { label, href }]);
+    }
+  };
+
+  const customAskFaqs: CustomAskFaq[] = site.customAskFaqs || [];
+
+  const addCustomAskFaq = () => {
+    updateSiteField('customAskFaqs', [
+      ...customAskFaqs,
+      { id: `ask-${Date.now().toString(36)}`, keywords: [], answer: '' },
+    ]);
+  };
+
+  const updateCustomAskFaq = (
+    idx: number,
+    patch: { keywords?: string[]; answer?: string }
+  ) => {
+    const next = customAskFaqs.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+    updateSiteField('customAskFaqs', next);
   };
 
   const goBackSafely = () => {
@@ -887,10 +987,58 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                   </div>
                 </div>
 
-                {/* Core fields */}
+                {/* Section visibility toggles */}
+                <section className="border border-[var(--rule-strong)] bg-[var(--band)] p-5 space-y-4">
+                  <div className="border-b border-[var(--rule)] pb-2">
+                    <h2 className="font-display font-bold text-lg">Section Visibility</h2>
+                    <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                      Show or hide optional sections on the public site without deleting any saved entries.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {([
+                      ['education', 'Education section', 'Also updates top nav link'],
+                      ['certifications', 'Certifications section', 'Also updates top nav link'],
+                      ['whatsapp', 'WhatsApp button', 'In the Contact form'],
+                    ] as [keyof SectionVisibility, string, string][]).map(([key, label, hint]) => {
+                      const isOn = visibility[key];
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          role="switch"
+                          aria-checked={isOn}
+                          onClick={() => toggleSectionVisibility(key)}
+                          className={`text-left p-3.5 border cursor-pointer flex items-start justify-between gap-3 ${
+                            isOn
+                              ? 'bg-[var(--paper)] border-[var(--accent)]'
+                              : 'bg-[var(--paper)] border-[var(--rule-strong)] opacity-80'
+                          }`}
+                        >
+                          <span className="space-y-0.5">
+                            <span className="block text-sm font-semibold text-[var(--ink)]">{label}</span>
+                            <span className="block text-xs text-[var(--ink-muted)]">{hint}</span>
+                          </span>
+                          <span
+                            className={`text-xs font-semibold px-2 py-1 shrink-0 ${
+                              isOn
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'bg-[var(--band)] text-[var(--ink-muted)] border border-[var(--rule-strong)]'
+                            }`}
+                          >
+                            {isOn ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Hero, Profile & CV */}
                 <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[var(--rule-strong)] bg-[var(--band)] p-5">
                   <h2 className="sm:col-span-2 font-display font-bold text-lg pb-2 border-b border-[var(--rule)]">
-                    Hero, Profile & SEO
+                    Hero, Profile & CV
                   </h2>
                   {([
                     ['name', 'Full Name'],
@@ -900,9 +1048,6 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     ['status', 'Availability Status'],
                     ['headline', 'Hero Headline'],
                     ['tagline', 'Hero Tagline'],
-                    ['email', 'Email Address'],
-                    ['whatsappNumber', 'WhatsApp Number (leave blank to hide button)'],
-                    ['seoTitle', 'SEO Page Title'],
                   ] as [keyof ProfileSeed, string][]).map(([key, label]) => (
                     <label key={key} className="block space-y-1">
                       <span className="text-xs font-medium text-[var(--ink-muted)]">{label}</span>
@@ -915,22 +1060,28 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     </label>
                   ))}
 
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">
+                      CV / Resume PDF URL (https://... or /cv.pdf)
+                    </span>
+                    <input
+                      type="text"
+                      value={site.cvUrl || ''}
+                      onChange={(e) => updateSiteField('cvUrl', e.target.value)}
+                      placeholder="/cv.pdf or https://drive.google.com/..."
+                      className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                    />
+                    <span className="block text-[11px] text-[var(--ink-muted)]">
+                      Shows a subtle &ldquo;Download CV&rdquo; button in About Me & Contact when set. Leave blank to hide.
+                    </span>
+                  </label>
+
                   <label className="block space-y-1 sm:col-span-2">
                     <span className="text-xs font-medium text-[var(--ink-muted)]">About Me Copy</span>
                     <textarea
                       rows={3}
                       value={site.about}
                       onChange={(e) => updateSiteField('about', e.target.value)}
-                      className="w-full p-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
-                    />
-                  </label>
-
-                  <label className="block space-y-1 sm:col-span-2">
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">SEO Description</span>
-                    <textarea
-                      rows={2}
-                      value={site.seoDescription || ''}
-                      onChange={(e) => updateSiteField('seoDescription', e.target.value)}
                       className="w-full p-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
                     />
                   </label>
@@ -949,6 +1100,97 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       className="w-full p-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
                     />
                   </label>
+                </section>
+
+                {/* Compact SEO & Links card */}
+                <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[var(--rule-strong)] bg-[var(--band)] p-5">
+                  <div className="sm:col-span-2 border-b border-[var(--rule)] pb-2">
+                    <h2 className="font-display font-bold text-lg">SEO & Social Links</h2>
+                    <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                      Control page metadata, link preview image, email, WhatsApp, and social profiles in one place.
+                    </p>
+                  </div>
+
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">Site &lt;title&gt;</span>
+                    <input
+                      type="text"
+                      value={site.seoTitle || ''}
+                      onChange={(e) => updateSiteField('seoTitle', e.target.value)}
+                      className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">Meta Description</span>
+                    <textarea
+                      rows={2}
+                      value={site.seoDescription || ''}
+                      onChange={(e) => updateSiteField('seoDescription', e.target.value)}
+                      className="w-full p-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                    />
+                  </label>
+
+                  <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 items-start sm:items-end">
+                    <label className="block flex-1 w-full space-y-1">
+                      <span className="text-xs font-medium text-[var(--ink-muted)]">
+                        Open Graph Preview Image URL
+                      </span>
+                      <input
+                        type="text"
+                        value={site.ogImageUrl || ''}
+                        onChange={(e) => updateSiteField('ogImageUrl', e.target.value)}
+                        placeholder="https://muhammadibrahimnaveed.vercel.app/og-image.jpg"
+                        className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                      />
+                    </label>
+                    {site.ogImageUrl && (
+                      <div className="w-28 aspect-[1200/630] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden shrink-0">
+                        <img
+                          src={site.ogImageUrl}
+                          alt="OG preview thumbnail"
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">Email Address</span>
+                    <input
+                      type="email"
+                      value={site.email}
+                      onChange={(e) => updateSiteField('email', e.target.value)}
+                      className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">
+                      WhatsApp Number (blank hides button)
+                    </span>
+                    <input
+                      type="text"
+                      value={site.whatsappNumber}
+                      onChange={(e) => updateSiteField('whatsappNumber', e.target.value)}
+                      placeholder="923001234567"
+                      className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                    />
+                  </label>
+
+                  {['GitHub', 'LinkedIn', 'Instagram', 'Discord'].map((platform) => (
+                    <label key={platform} className="block space-y-1">
+                      <span className="text-xs font-medium text-[var(--ink-muted)]">{platform} URL</span>
+                      <input
+                        type="text"
+                        value={getSocialHref(platform)}
+                        onChange={(e) => updateSocialHref(platform, e.target.value)}
+                        placeholder={`https://...`}
+                        className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
+                      />
+                    </label>
+                  ))}
                 </section>
 
                 {/* Experience with Draft / Published toggles */}
@@ -1223,6 +1465,80 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     </div>
                   ))}
                 </section>
+
+                {/* Assistant FAQ / keyword triggers editor */}
+                <section className="border border-[var(--rule-strong)] bg-[var(--band)] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-2">
+                    <div>
+                      <h2 className="font-display font-bold text-lg">
+                        &ldquo;Ask about Ibrahim&rdquo; Keyword Replies
+                      </h2>
+                      <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                        Custom keyword triggers override built-in replies inside the client-side widget.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addCustomAskFaq}
+                      className="inline-flex items-center gap-1 min-h-[40px] px-3 text-xs font-medium border border-[var(--rule-strong)] cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add trigger
+                    </button>
+                  </div>
+
+                  {customAskFaqs.length === 0 && (
+                    <p className="text-xs text-[var(--ink-muted)] py-1">
+                      No custom keyword replies yet. Click &ldquo;Add trigger&rdquo; to teach the widget answers for topics like salary, availability, resume, or freelance rates.
+                    </p>
+                  )}
+
+                  {customAskFaqs.map((entry, i) => (
+                    <div key={entry.id} className="space-y-2 p-4 bg-[var(--paper)] border border-[var(--rule)]">
+                      <label className="block space-y-1">
+                        <span className="text-xs text-[var(--ink-muted)]">
+                          Keywords (comma-separated)
+                        </span>
+                        <input
+                          placeholder="e.g. resume, cv, download"
+                          value={entry.keywords.join(', ')}
+                          onChange={(e) =>
+                            updateCustomAskFaq(i, {
+                              keywords: e.target.value
+                                .split(',')
+                                .map((k) => k.trim())
+                                .filter(Boolean),
+                            })
+                          }
+                          className="w-full min-h-[44px] px-3 text-base sm:text-sm border border-[var(--rule-strong)] bg-transparent"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-xs text-[var(--ink-muted)]">Answer</span>
+                        <textarea
+                          rows={2}
+                          placeholder="Reply shown when any keyword matches"
+                          value={entry.answer}
+                          onChange={(e) =>
+                            updateCustomAskFaq(i, { answer: e.target.value })
+                          }
+                          className="w-full p-2.5 text-base sm:text-sm border border-[var(--rule-strong)] bg-transparent"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSiteField(
+                            'customAskFaqs',
+                            customAskFaqs.filter((_, idx) => idx !== i)
+                          )
+                        }
+                        className="inline-flex items-center gap-1 min-h-[40px] text-xs text-[var(--ink-muted)] hover:text-[var(--accent)] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Remove
+                      </button>
+                    </div>
+                  ))}
+                </section>
               </div>
             )}
 
@@ -1266,7 +1582,17 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         <span className="font-display font-bold text-base">
                           {idx + 1}. {proj.title || 'Untitled'}
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => duplicateProject(idx)}
+                            aria-label={`Duplicate ${proj.title || 'project'}`}
+                            title="Duplicate as draft"
+                            className="inline-flex items-center gap-1 h-10 px-2.5 text-xs font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Duplicate</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => moveProject(idx, idx - 1)}
@@ -1343,6 +1669,45 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                             rows={2}
                             value={proj.details}
                             onChange={(e) => updateProjectField(idx, 'details', e.target.value)}
+                            className="w-full p-2.5 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
+                          />
+                        </label>
+
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-xs text-[var(--ink-muted)]">
+                            Case study — Problem (optional, 2–3 lines)
+                          </span>
+                          <textarea
+                            rows={2}
+                            value={proj.problem || ''}
+                            onChange={(e) => updateProjectField(idx, 'problem', e.target.value)}
+                            placeholder="What problem or gap did this project solve?"
+                            className="w-full p-2.5 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
+                          />
+                        </label>
+
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-xs text-[var(--ink-muted)]">
+                            Case study — What I built (optional, 2–3 lines)
+                          </span>
+                          <textarea
+                            rows={2}
+                            value={proj.built || ''}
+                            onChange={(e) => updateProjectField(idx, 'built', e.target.value)}
+                            placeholder="Key architecture, endpoints, UI flows, or integrations you built."
+                            className="w-full p-2.5 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
+                          />
+                        </label>
+
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-xs text-[var(--ink-muted)]">
+                            Case study — Key takeaway (optional, 2–3 lines)
+                          </span>
+                          <textarea
+                            rows={2}
+                            value={proj.takeaway || ''}
+                            onChange={(e) => updateProjectField(idx, 'takeaway', e.target.value)}
+                            placeholder="What you learned or measurable outcome."
                             className="w-full p-2.5 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
                           />
                         </label>
@@ -1561,7 +1926,17 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       <span className="font-display font-bold text-base">
                         {idx + 1}. {cert.title || 'Untitled'}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => duplicateCert(idx)}
+                          aria-label={`Duplicate ${cert.title || 'certificate'}`}
+                          title="Duplicate as draft"
+                          className="inline-flex items-center gap-1 h-10 px-2.5 text-xs font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Duplicate</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => moveCert(idx, idx - 1)}
@@ -1735,7 +2110,12 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
               <p><strong>About Me:</strong> {site.about}</p>
               <p><strong>Location:</strong> {site.location}</p>
               <p><strong>Status:</strong> {site.status}</p>
-              <p><strong>WhatsApp:</strong> {site.whatsappNumber || '(hidden — not set)'}</p>
+              <p><strong>CV URL:</strong> {site.cvUrl || '(hidden — not set)'}</p>
+              <p><strong>WhatsApp:</strong> {site.whatsappNumber || '(hidden — not set)'} ({visibility.whatsapp ? 'shown' : 'hidden'})</p>
+              <p><strong>Visible sections:</strong> Education ({visibility.education ? 'ON' : 'OFF'}), Certifications ({visibility.certifications ? 'ON' : 'OFF'})</p>
+              <p><strong>SEO Title:</strong> {site.seoTitle || '—'}</p>
+              <p><strong>OG Image:</strong> {site.ogImageUrl || '—'}</p>
+              <p><strong>Custom Ask triggers:</strong> {customAskFaqs.length}</p>
               <p><strong>Stack:</strong> {stackText}</p>
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-[var(--rule)]">

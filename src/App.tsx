@@ -5,7 +5,7 @@ import { Flip } from 'gsap/Flip';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import Lenis from 'lenis';
-import { ArrowDown, ArrowUpRight, Mail, Maximize2, Menu, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, FileDown, Mail, Maximize2, Menu, X } from 'lucide-react';
 import {
   SEED_PROFILE,
   computeLiveStats,
@@ -13,7 +13,7 @@ import {
   type CertificationItem,
   type ProfileSeed,
 } from './data/seed';
-import { subscribePublicPortfolio } from './lib/portfolioService';
+import { sanitizePathOrUrl, subscribePublicPortfolio } from './lib/portfolioService';
 import { CharacterField } from './components/CharacterField';
 import { ThemeToggle } from './components/ThemeToggle';
 import { PerforationEdge } from './components/PerforationEdge';
@@ -191,6 +191,20 @@ function PublicPortfolio({
 
   const liveStats = useMemo(() => computeLiveStats(profile), [profile]);
 
+  const showEducation = profile.sectionVisibility?.education !== false;
+  const showCertifications = profile.sectionVisibility?.certifications !== false;
+  const cvUrl = sanitizePathOrUrl(profile.cvUrl);
+
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter((item) => {
+        if (item.id === 'education' && !showEducation) return false;
+        if (item.id === 'certifications' && !showCertifications) return false;
+        return true;
+      }),
+    [showEducation, showCertifications]
+  );
+
   // Live Firestore sync with instant seed fallback
   useEffect(() => {
     const unsubscribe = subscribePublicPortfolio((updated) => {
@@ -209,6 +223,15 @@ function PublicPortfolio({
         if (ogDesc) ogDesc.setAttribute('content', updated.seoDescription);
         const twDesc = document.querySelector('meta[name="twitter:description"]');
         if (twDesc) twDesc.setAttribute('content', updated.seoDescription);
+      }
+      const nextOgImage = sanitizePathOrUrl(updated.ogImageUrl);
+      if (nextOgImage) {
+        const ogImg = document.querySelector('meta[property="og:image"]');
+        if (ogImg) ogImg.setAttribute('content', nextOgImage);
+        const ogImgSecure = document.querySelector('meta[property="og:image:secure_url"]');
+        if (ogImgSecure) ogImgSecure.setAttribute('content', nextOgImage);
+        const twImg = document.querySelector('meta[name="twitter:image"]');
+        if (twImg) twImg.setAttribute('content', nextOgImage);
       }
       window.setTimeout(() => ScrollTrigger.refresh(), 80);
     });
@@ -431,7 +454,7 @@ function PublicPortfolio({
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-[var(--ink-muted)]"
         >
-          {NAV_ITEMS.map((item) => (
+          {visibleNavItems.map((item) => (
             <a
               key={item.id}
               href={`#${item.id}`}
@@ -469,7 +492,7 @@ function PublicPortfolio({
           className="md:hidden fixed inset-x-0 top-14 sm:top-16 z-30 bg-[var(--paper)] border-b-2 border-[var(--rule-strong)] px-safe py-4"
         >
           <nav aria-label="Mobile navigation" className="flex flex-col divide-y divide-[var(--rule)]">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
@@ -766,6 +789,17 @@ function PublicPortfolio({
                       <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   ))}
+                  {cvUrl && (
+                    <a
+                      href={cvUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tactile-btn inline-flex items-center gap-1.5 min-h-[44px] px-4 text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+                    >
+                      <FileDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Download CV</span>
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -827,80 +861,98 @@ function PublicPortfolio({
           </div>
         </section>
 
-        <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
+        {/* 5. EDUCATION (toggleable in /admin) */}
+        {showEducation && (
+          <>
+            <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
+            <section
+              id="education"
+              className="relative w-full bg-[var(--paper)] overflow-x-clip scroll-mt-16"
+            >
+              <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+                  <div className="lg:col-span-4 space-y-3">
+                    <h2
+                      className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
+                      style={{
+                        fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
+                        fontVariationSettings: "'wdth' 96",
+                      }}
+                    >
+                      Education
+                    </h2>
+                    <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[34ch]">
+                      Academic path in Lahore.
+                    </p>
+                  </div>
 
-        {/* 5. EDUCATION */}
-        <section
-          id="education"
-          className="relative w-full bg-[var(--paper)] overflow-x-clip scroll-mt-16"
-        >
-          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-              <div className="lg:col-span-4 space-y-3">
-                <h2
-                  className="section-wdth-heading font-display font-extrabold text-[var(--ink)] tracking-[-0.03em] leading-[0.95]"
-                  style={{
-                    fontSize: 'clamp(2.2rem, 4.8vw, 4rem)',
-                    fontVariationSettings: "'wdth' 96",
-                  }}
-                >
-                  Education
-                </h2>
-                <p className="text-sm sm:text-base text-[var(--ink-muted)] max-w-[34ch]">
-                  Academic path in Lahore.
-                </p>
-              </div>
+                  <div className="lg:col-span-8 relative pl-5 min-[480px]:pl-7 sm:pl-9">
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-0 top-1 bottom-1 w-px bg-[var(--rule)]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="timeline-draw-line absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] origin-top"
+                    />
 
-              <div className="lg:col-span-8 relative pl-5 min-[480px]:pl-7 sm:pl-9">
-                <div
-                  aria-hidden="true"
-                  className="absolute left-0 top-1 bottom-1 w-px bg-[var(--rule)]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="timeline-draw-line absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] origin-top"
-                />
-
-                <div className="space-y-10">
-                  {profile.education.map((edu) => (
-                    <article key={edu.id} className="relative space-y-1.5">
-                      <span
-                        aria-hidden="true"
-                        className="absolute -left-[25px] min-[480px]:-left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
-                      />
-                      <div className="flex flex-col min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center gap-0.5 min-[480px]:gap-2 text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
-                        <span>{edu.period}</span>
-                        {edu.status && (
-                          <>
-                            <span aria-hidden="true" className="hidden min-[480px]:inline">·</span>
-                            <span className="text-[var(--accent)] font-medium">{edu.status}</span>
-                          </>
-                        )}
-                      </div>
-                      <h3 className="font-display font-bold text-xl sm:text-2xl text-[var(--ink)] tracking-[-0.02em]">
-                        {edu.degree}
-                      </h3>
-                      <p className="text-sm sm:text-base text-[var(--ink-muted)]">
-                        {edu.institution}
-                      </p>
-                    </article>
-                  ))}
+                    <div className="space-y-10">
+                      {profile.education.map((edu) => (
+                        <article key={edu.id} className="relative space-y-1.5">
+                          <span
+                            aria-hidden="true"
+                            className="absolute -left-[25px] min-[480px]:-left-[33px] sm:-left-[41px] top-2 w-2.5 h-2.5 bg-[var(--accent)]"
+                          />
+                          <div className="flex flex-col min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center gap-0.5 min-[480px]:gap-2 text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums">
+                            <span>{edu.period}</span>
+                            {edu.status && (
+                              <>
+                                <span aria-hidden="true" className="hidden min-[480px]:inline">·</span>
+                                <span className="text-[var(--accent)] font-medium">{edu.status}</span>
+                              </>
+                            )}
+                          </div>
+                          <h3 className="font-display font-bold text-xl sm:text-2xl text-[var(--ink)] tracking-[-0.02em]">
+                            {edu.degree}
+                          </h3>
+                          <p className="text-sm sm:text-base text-[var(--ink-muted)]">
+                            {edu.institution}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
+            </section>
+          </>
+        )}
 
-        <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
+        {/* 6. CERTIFICATIONS (toggleable in /admin) */}
+        {showCertifications && (
+          <>
+            <PerforationEdge
+              fromBg={showEducation ? 'var(--paper)' : 'var(--band)'}
+              toBg="var(--band)"
+            />
+            <CertificationsSection
+              items={profile.certifications}
+              surface="band"
+              excludeIds={jamwahOfferCert ? [jamwahOfferCert.id] : []}
+            />
+          </>
+        )}
 
-        {/* 6. CERTIFICATIONS */}
-        <CertificationsSection
-          items={profile.certifications}
-          surface="band"
-          excludeIds={jamwahOfferCert ? [jamwahOfferCert.id] : []}
+        <PerforationEdge
+          fromBg={
+            showCertifications
+              ? 'var(--band)'
+              : showEducation
+                ? 'var(--paper)'
+                : 'var(--band)'
+          }
+          toBg="var(--paper)"
         />
-
-        <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
 
         {/* 7. STACK */}
         <StackMarquee items={profile.stack} surface="paper" />

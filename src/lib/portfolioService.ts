@@ -14,10 +14,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  DEFAULT_SECTION_VISIBILITY,
   SEED_PROFILE,
   type CertificationItem,
+  type CustomAskFaq,
   type ProfileSeed,
   type ProjectItem,
+  type SectionVisibility,
 } from '../data/seed';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type { CompressedImage } from './imageCompressor';
@@ -32,6 +35,49 @@ function sanitizeUrl(url?: string): string {
     return trimmed.slice(0, 500);
   }
   return '';
+}
+
+export function sanitizePathOrUrl(url?: string): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+    return trimmed.slice(0, 500);
+  }
+  return '';
+}
+
+function normalizeVisibility(raw: unknown): SectionVisibility {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<SectionVisibility>;
+  return {
+    education: obj.education !== false,
+    certifications: obj.certifications !== false,
+    whatsapp: obj.whatsapp !== false,
+  };
+}
+
+function normalizeCustomAskFaqs(raw: unknown): CustomAskFaq[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, 30)
+    .map((item, idx) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Omit<
+        Partial<CustomAskFaq>,
+        'keywords'
+      > & {
+        keywords?: unknown;
+      };
+      const kwList = Array.isArray(obj.keywords)
+        ? obj.keywords.map((k) => String(k).trim()).filter(Boolean)
+        : typeof obj.keywords === 'string'
+          ? obj.keywords.split(',').map((k) => k.trim()).filter(Boolean)
+          : [];
+      return {
+        id: String(obj.id || `ask-${idx}`),
+        keywords: kwList.slice(0, 20),
+        answer: String(obj.answer || '').slice(0, 1000),
+      };
+    });
 }
 
 function makeSlugId(prefix: string, raw?: string): string {
@@ -128,8 +174,12 @@ export function subscribePublicPortfolio(
           about: d.about ?? SEED_PROFILE.about,
           email: d.email ?? SEED_PROFILE.email,
           whatsappNumber: d.whatsappNumber ?? SEED_PROFILE.whatsappNumber,
+          cvUrl: sanitizePathOrUrl(d.cvUrl),
           seoTitle: d.seoTitle ?? SEED_PROFILE.seoTitle,
           seoDescription: d.seoDescription ?? SEED_PROFILE.seoDescription,
+          ogImageUrl: sanitizePathOrUrl(d.ogImageUrl) || SEED_PROFILE.ogImageUrl,
+          sectionVisibility: normalizeVisibility(d.sectionVisibility),
+          customAskFaqs: normalizeCustomAskFaqs(d.customAskFaqs),
           links: Array.isArray(d.links) ? d.links : SEED_PROFILE.links,
           experience: Array.isArray(d.experience) ? d.experience : SEED_PROFILE.experience,
           education: Array.isArray(d.education) ? d.education : SEED_PROFILE.education,
@@ -169,6 +219,9 @@ export function subscribePublicPortfolio(
           status: d.status || 'live',
           summary: String(d.summary || ''),
           details: String(d.details || d.summary || ''),
+          problem: d.problem ? String(d.problem) : undefined,
+          built: d.built ? String(d.built) : undefined,
+          takeaway: d.takeaway ? String(d.takeaway) : undefined,
           stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
           liveUrl: d.liveUrl ? String(d.liveUrl) : undefined,
           codeUrl: d.codeUrl ? String(d.codeUrl) : undefined,
@@ -293,6 +346,9 @@ export async function loadAdminData(): Promise<{
           status: d.status || 'live',
           summary: String(d.summary || ''),
           details: String(d.details || ''),
+          problem: d.problem ? String(d.problem) : '',
+          built: d.built ? String(d.built) : '',
+          takeaway: d.takeaway ? String(d.takeaway) : '',
           stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
           liveUrl: d.liveUrl ? String(d.liveUrl) : '',
           codeUrl: d.codeUrl ? String(d.codeUrl) : '',
@@ -338,6 +394,13 @@ export async function loadAdminData(): Promise<{
     siteContent: {
       ...SEED_PROFILE,
       ...siteData,
+      cvUrl: typeof siteData.cvUrl === 'string' ? sanitizePathOrUrl(siteData.cvUrl) : '',
+      ogImageUrl:
+        typeof siteData.ogImageUrl === 'string' && siteData.ogImageUrl.trim()
+          ? sanitizePathOrUrl(siteData.ogImageUrl)
+          : SEED_PROFILE.ogImageUrl,
+      sectionVisibility: normalizeVisibility(siteData.sectionVisibility),
+      customAskFaqs: normalizeCustomAskFaqs(siteData.customAskFaqs),
       links: Array.isArray(siteData.links) ? siteData.links : SEED_PROFILE.links,
       experience: Array.isArray(siteData.experience)
         ? siteData.experience
@@ -366,6 +429,7 @@ export async function saveSiteContent(profile: ProfileSeed): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
   const path = 'siteContent/public';
+  const visibility = normalizeVisibility(profile.sectionVisibility ?? DEFAULT_SECTION_VISIBILITY);
   try {
     await setDoc(doc(db, 'siteContent', 'public'), {
       name: profile.name.slice(0, 120),
@@ -378,8 +442,23 @@ export async function saveSiteContent(profile: ProfileSeed): Promise<void> {
       about: profile.about.slice(0, 1500),
       email: profile.email.slice(0, 160),
       whatsappNumber: (profile.whatsappNumber || '').slice(0, 32),
+      cvUrl: sanitizePathOrUrl(profile.cvUrl),
       seoTitle: (profile.seoTitle || '').slice(0, 120),
       seoDescription: (profile.seoDescription || '').slice(0, 300),
+      ogImageUrl: sanitizePathOrUrl(profile.ogImageUrl),
+      sectionVisibility: {
+        education: visibility.education,
+        certifications: visibility.certifications,
+        whatsapp: visibility.whatsapp,
+      },
+      customAskFaqs: (profile.customAskFaqs || [])
+        .slice(0, 30)
+        .filter((item) => item.answer.trim() && item.keywords.length > 0)
+        .map((item, idx) => ({
+          id: String(item.id || `ask-${idx}`).slice(0, 80),
+          keywords: item.keywords.slice(0, 20).map((k) => k.trim().slice(0, 50)).filter(Boolean),
+          answer: item.answer.trim().slice(0, 1000),
+        })),
       links: profile.links.slice(0, 10).map((l) => ({
         label: l.label.slice(0, 60),
         href: sanitizeUrl(l.href),
@@ -450,6 +529,9 @@ export async function saveProject(project: ProjectItem): Promise<void> {
       status: project.status,
       summary: (project.summary || '').slice(0, 400),
       details: (project.details || '').slice(0, 2000),
+      problem: (project.problem || '').slice(0, 1000),
+      built: (project.built || '').slice(0, 1000),
+      takeaway: (project.takeaway || '').slice(0, 1000),
       stack: (project.stack || []).slice(0, 15).map((s) => s.slice(0, 50)),
       liveUrl: sanitizeUrl(project.liveUrl),
       codeUrl: sanitizeUrl(project.codeUrl),
@@ -558,8 +640,12 @@ export async function importSeedOnce(): Promise<string> {
       about: SEED_PROFILE.about,
       email: SEED_PROFILE.email,
       whatsappNumber: SEED_PROFILE.whatsappNumber,
+      cvUrl: SEED_PROFILE.cvUrl || '',
       seoTitle: SEED_PROFILE.seoTitle || '',
       seoDescription: SEED_PROFILE.seoDescription || '',
+      ogImageUrl: SEED_PROFILE.ogImageUrl || '',
+      sectionVisibility: SEED_PROFILE.sectionVisibility || DEFAULT_SECTION_VISIBILITY,
+      customAskFaqs: SEED_PROFILE.customAskFaqs || [],
       links: SEED_PROFILE.links,
       experience: SEED_PROFILE.experience,
       education: SEED_PROFILE.education,
@@ -583,6 +669,9 @@ export async function importSeedOnce(): Promise<string> {
         status: p.status,
         summary: p.summary,
         details: p.details,
+        problem: p.problem || '',
+        built: p.built || '',
+        takeaway: p.takeaway || '',
         stack: p.stack,
         liveUrl: p.liveUrl || '',
         codeUrl: p.codeUrl || '',

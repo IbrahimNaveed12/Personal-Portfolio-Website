@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Check, Copy, Mail, MessageSquare } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, FileDown, Mail, MessageSquare } from 'lucide-react';
 import type { ProfileSeed } from '../data/seed';
+import { sanitizePathOrUrl } from '../lib/portfolioService';
 import { MagneticAction } from './MagneticButton';
 
 interface ContactSectionProps {
@@ -91,7 +92,9 @@ export function ContactSection({ profile }: ContactSectionProps) {
   };
 
   const cleanedWhatsapp = profile.whatsappNumber.replace(/[^\d]/g, '');
-  const hasWhatsapp = cleanedWhatsapp.length >= 7;
+  const whatsappEnabled = profile.sectionVisibility?.whatsapp !== false;
+  const hasWhatsapp = whatsappEnabled && cleanedWhatsapp.length >= 7;
+  const cvUrl = sanitizePathOrUrl(profile.cvUrl);
 
   const whatsappHref = hasWhatsapp
     ? `https://wa.me/${cleanedWhatsapp}?text=${encodeURIComponent(
@@ -182,6 +185,19 @@ export function ContactSection({ profile }: ContactSectionProps) {
                   </a>
                 </div>
               ))}
+              {cvUrl && (
+                <div className="py-4">
+                  <a
+                    href={cvUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tactile-btn inline-flex items-center gap-2 min-h-[44px] px-4 text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                  >
+                    <FileDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Download CV</span>
+                  </a>
+                </div>
+              )}
             </div>
           </div>
 

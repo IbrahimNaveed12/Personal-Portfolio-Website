@@ -41,14 +41,28 @@ service cloud.firestore {
         && (val == '' || val.matches('^https?://.*') || val.matches('^/assets/.*'));
     }
 
+    function isOptionalPathOrUrl(val) {
+      return val is string && val.size() <= 500
+        && (val == '' || val.matches('^https?://.*') || val.matches('^/[^/].*'));
+    }
+
+    function isValidSectionVisibility(val) {
+      return val is map
+        && val.keys().hasOnly(['education', 'certifications', 'whatsapp'])
+        && (!('education' in val) || val.education is bool)
+        && (!('certifications' in val) || val.certifications is bool)
+        && (!('whatsapp' in val) || val.whatsapp is bool);
+    }
+
     function isValidSiteContent(data) {
       return data.keys().hasAll(['name', 'headline', 'about', 'email', 'updatedAt', 'updatedBy'])
         && data.keys().hasOnly([
           'name', 'preferredName', 'role', 'location', 'status',
           'headline', 'tagline', 'about', 'email', 'whatsappNumber',
-          'seoTitle', 'seoDescription', 'links', 'experience',
-          'education', 'stack', 'community', 'faqs', 'facts',
-          'moreWork', 'updatedAt', 'updatedBy'
+          'cvUrl', 'seoTitle', 'seoDescription', 'ogImageUrl',
+          'sectionVisibility', 'customAskFaqs',
+          'links', 'experience', 'education', 'stack', 'community',
+          'faqs', 'facts', 'moreWork', 'updatedAt', 'updatedBy'
         ])
         && isOptionalString(data.name, 120) && data.name.size() >= 1
         && (!('preferredName' in data) || isOptionalString(data.preferredName, 80))
@@ -60,8 +74,12 @@ service cloud.firestore {
         && isOptionalString(data.about, 1500) && data.about.size() >= 1
         && isOptionalString(data.email, 160) && data.email.size() >= 3
         && (!('whatsappNumber' in data) || isOptionalString(data.whatsappNumber, 32))
+        && (!('cvUrl' in data) || isOptionalPathOrUrl(data.cvUrl))
         && (!('seoTitle' in data) || isOptionalString(data.seoTitle, 120))
         && (!('seoDescription' in data) || isOptionalString(data.seoDescription, 300))
+        && (!('ogImageUrl' in data) || isOptionalPathOrUrl(data.ogImageUrl))
+        && (!('sectionVisibility' in data) || isValidSectionVisibility(data.sectionVisibility))
+        && (!('customAskFaqs' in data) || (data.customAskFaqs is list && data.customAskFaqs.size() <= 30))
         && (!('links' in data) || (data.links is list && data.links.size() <= 10))
         && (!('experience' in data) || (data.experience is list && data.experience.size() <= 20))
         && (!('education' in data) || (data.education is list && data.education.size() <= 20))
@@ -79,7 +97,8 @@ service cloud.firestore {
           'id', 'title', 'status', 'summary', 'featured', 'published', 'order', 'updatedAt', 'updatedBy'
         ])
         && data.keys().hasOnly([
-          'id', 'title', 'status', 'summary', 'details', 'stack',
+          'id', 'title', 'status', 'summary', 'details',
+          'problem', 'built', 'takeaway', 'stack',
           'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
           'featured', 'published', 'order', 'updatedAt', 'updatedBy'
         ])
@@ -89,6 +108,9 @@ service cloud.firestore {
         && data.status in ['live', 'in development', 'publishing soon', 'concept preview']
         && isOptionalString(data.summary, 400)
         && (!('details' in data) || isOptionalString(data.details, 2000))
+        && (!('problem' in data) || isOptionalString(data.problem, 1000))
+        && (!('built' in data) || isOptionalString(data.built, 1000))
+        && (!('takeaway' in data) || isOptionalString(data.takeaway, 1000))
         && (!('stack' in data) || (data.stack is list && data.stack.size() <= 15 && (data.stack.size() == 0 || data.stack[0] is string)))
         && (!('liveUrl' in data) || isOptionalUrl(data.liveUrl))
         && (!('codeUrl' in data) || isOptionalUrl(data.codeUrl))
@@ -152,9 +174,10 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'preferredName', 'role', 'location', 'status',
           'headline', 'tagline', 'about', 'email', 'whatsappNumber',
-          'seoTitle', 'seoDescription', 'links', 'experience',
-          'education', 'stack', 'community', 'faqs', 'facts',
-          'moreWork', 'updatedAt', 'updatedBy'
+          'cvUrl', 'seoTitle', 'seoDescription', 'ogImageUrl',
+          'sectionVisibility', 'customAskFaqs',
+          'links', 'experience', 'education', 'stack', 'community',
+          'faqs', 'facts', 'moreWork', 'updatedAt', 'updatedBy'
         ]);
       allow delete: if isOwnerAdmin() && isValidId(docId);
     }
@@ -167,7 +190,8 @@ service cloud.firestore {
       allow update: if isOwnerAdmin() && isValidId(projectId) && isValidProject(incoming(), projectId)
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'status', 'summary', 'details', 'stack',
+          'title', 'status', 'summary', 'details',
+          'problem', 'built', 'takeaway', 'stack',
           'liveUrl', 'codeUrl', 'imageId', 'imageUrl', 'previewKind',
           'featured', 'published', 'order', 'updatedAt', 'updatedBy'
         ]);
