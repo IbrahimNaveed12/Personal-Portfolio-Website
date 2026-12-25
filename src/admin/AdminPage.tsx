@@ -1140,7 +1140,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         type="text"
                         value={site.ogImageUrl || ''}
                         onChange={(e) => updateSiteField('ogImageUrl', e.target.value)}
-                        placeholder="https://muhammadibrahimnaveed.vercel.app/og-image.jpg"
+                        placeholder="https://ibrahimnaveed.dev/og-image.jpg"
                         className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
                       />
                     </label>

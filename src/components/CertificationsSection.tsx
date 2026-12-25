@@ -101,7 +101,7 @@ export function CertificationsSection({
                   {cert.imageUrl ? (
                     <img
                       src={cert.imageUrl}
-                      alt={cert.title}
+                      alt={`${cert.title}${cert.issuer ? ` issued by ${cert.issuer}` : ''} — Muhammad Ibrahim Naveed`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       onLoad={(e) => handleImgLoad(cert.id, e)}
@@ -180,7 +180,7 @@ export function CertificationsSection({
                   {cert.imageUrl ? (
                     <img
                       src={cert.imageUrl}
-                      alt={cert.title}
+                      alt={`${cert.title}${cert.issuer ? ` issued by ${cert.issuer}` : ''} — Muhammad Ibrahim Naveed`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       onLoad={(e) => handleImgLoad(cert.id, e)}
@@ -358,7 +358,7 @@ export function CertificateLightbox({ cert, onClose }: CertificateLightboxProps)
             <div className="bg-white p-2 sm:p-3 border border-[var(--rule-strong)]">
               <img
                 src={cert.imageUrl}
-                alt={cert.title}
+                alt={`${cert.title}${cert.issuer ? ` issued by ${cert.issuer}` : ''} — Muhammad Ibrahim Naveed`}
                 referrerPolicy="no-referrer"
                 className="block max-w-[90vw] max-h-[76svh] w-auto h-auto object-contain bg-white"
               />

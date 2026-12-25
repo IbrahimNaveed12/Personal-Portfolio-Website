@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://muhammadibrahimnaveed.vercel.app/sitemap.xml
+Sitemap: https://ibrahimnaveed.dev/sitemap.xml

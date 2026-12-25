@@ -224,14 +224,17 @@ function PublicPortfolio({
         const twDesc = document.querySelector('meta[name="twitter:description"]');
         if (twDesc) twDesc.setAttribute('content', updated.seoDescription);
       }
-      const nextOgImage = sanitizePathOrUrl(updated.ogImageUrl);
-      if (nextOgImage) {
+      const rawOgImage = sanitizePathOrUrl(updated.ogImageUrl);
+      if (rawOgImage) {
+        const absoluteOgImage = rawOgImage.startsWith('/')
+          ? `https://ibrahimnaveed.dev${rawOgImage}`
+          : rawOgImage;
         const ogImg = document.querySelector('meta[property="og:image"]');
-        if (ogImg) ogImg.setAttribute('content', nextOgImage);
+        if (ogImg) ogImg.setAttribute('content', absoluteOgImage);
         const ogImgSecure = document.querySelector('meta[property="og:image:secure_url"]');
-        if (ogImgSecure) ogImgSecure.setAttribute('content', nextOgImage);
+        if (ogImgSecure) ogImgSecure.setAttribute('content', absoluteOgImage);
         const twImg = document.querySelector('meta[name="twitter:image"]');
-        if (twImg) twImg.setAttribute('content', nextOgImage);
+        if (twImg) twImg.setAttribute('content', absoluteOgImage);
       }
       window.setTimeout(() => ScrollTrigger.refresh(), 80);
     });
@@ -559,6 +562,7 @@ function PublicPortfolio({
                   fontVariationSettings: "'wdth' 88",
                 }}
               >
+                <span className="sr-only">{profile.name} — </span>
                 {renderHeadline(profile.headline)}
               </h1>
 
@@ -673,7 +677,7 @@ function PublicPortfolio({
                                 {jamwahOfferCert.imageUrl ? (
                                   <img
                                     src={jamwahOfferCert.imageUrl}
-                                    alt={jamwahOfferCert.title}
+                                    alt={`${jamwahOfferCert.title} — ${jamwahOfferCert.issuer || profile.name}`}
                                     loading="lazy"
                                     referrerPolicy="no-referrer"
                                     onLoad={() => ScrollTrigger.refresh()}

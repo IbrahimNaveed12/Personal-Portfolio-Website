@@ -48,7 +48,7 @@ function ProjectPreviewArt({
       >
         <img
           src={imageUrl}
-          alt={title}
+          alt={`${title} screenshot — web app project by Muhammad Ibrahim Naveed`}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"

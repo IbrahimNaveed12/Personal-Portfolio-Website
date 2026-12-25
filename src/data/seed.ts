@@ -270,8 +270,8 @@ export const SEED_PROFILE: ProfileSeed = {
   cvUrl: '',
   seoTitle: 'Muhammad Ibrahim Naveed — Full-Stack Web Developer',
   seoDescription:
-    'Official portfolio of Muhammad Ibrahim Naveed, Software Engineering student at COMSATS Lahore and Django intern at Jamwah Studios. Explore projects & skills.',
-  ogImageUrl: 'https://muhammadibrahimnaveed.vercel.app/og-image.jpg',
+    'Muhammad Ibrahim Naveed (Ibrahim Naveed) is a Software Engineering student at COMSATS Lahore and Django intern building and shipping full-stack web apps.',
+  ogImageUrl: 'https://ibrahimnaveed.dev/og-image.jpg',
   sectionVisibility: {
     education: true,
     certifications: true,
