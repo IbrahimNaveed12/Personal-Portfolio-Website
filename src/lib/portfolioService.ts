@@ -108,10 +108,41 @@ export async function resolveImageDataUrl(imageId?: string): Promise<string> {
 export function subscribePublicPortfolio(
   onUpdate: (profile: ProfileSeed) => void
 ): () => void {
+  let siteExists: boolean | null = null;
   let latestSite: Partial<ProfileSeed> = {};
-  let latestProjects: ProjectItem[] | null = null;
-  let latestCerts: CertificationItem[] | null = null;
+  let projectsLoaded = false;
+  let latestProjects: ProjectItem[] = [];
+  let certsLoaded = false;
+  let latestCerts: CertificationItem[] = [];
   let disposed = false;
+
+  const sanitizeLinks = (raw: unknown): ProfileSeed['links'] => {
+    if (!Array.isArray(raw)) return SEED_PROFILE.links;
+    return raw
+      .map((l) => {
+        const obj = (l && typeof l === 'object' ? l : {}) as { label?: unknown; href?: unknown };
+        return {
+          label: String(obj.label || '').trim(),
+          href: sanitizeUrl(typeof obj.href === 'string' ? obj.href : ''),
+        };
+      })
+      .filter((l) => l.label && l.href);
+  };
+
+  const sanitizeMoreWorkList = (raw: unknown): ProfileSeed['moreWork'] => {
+    if (!Array.isArray(raw)) return SEED_PROFILE.moreWork;
+    return raw.map((r, idx) => {
+      const obj = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+      return {
+        id: String(obj.id || `repo-${idx}`),
+        title: String(obj.title || ''),
+        summary: String(obj.summary || ''),
+        liveUrl: sanitizeUrl(typeof obj.liveUrl === 'string' ? obj.liveUrl : ''),
+        codeUrl: sanitizeUrl(typeof obj.codeUrl === 'string' ? obj.codeUrl : ''),
+        published: obj.published !== false,
+      };
+    });
+  };
 
   const emit = () => {
     if (disposed) return;
@@ -119,24 +150,21 @@ export function subscribePublicPortfolio(
       ? latestSite.moreWork
       : SEED_PROFILE.moreWork;
 
+    const useDbProjects = projectsLoaded && (latestProjects.length > 0 || siteExists === true);
+    const useDbCerts = certsLoaded && (latestCerts.length > 0 || siteExists === true);
+
     const merged: ProfileSeed = {
       ...SEED_PROFILE,
       ...latestSite,
       // Pass all visible (published & not hidden) projects so ProjectsSection can split
       // featured vs. collapsible "Show more" while preserving previews & case-study modals.
-      featuredProjects:
-        latestProjects !== null
-          ? latestProjects
-              .filter((p) => p.published !== false && p.hidden !== true)
-              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-          : SEED_PROFILE.featuredProjects.filter((p) => p.published !== false && p.hidden !== true),
+      featuredProjects: (useDbProjects ? latestProjects : SEED_PROFILE.featuredProjects)
+        .filter((p) => p.published !== false && p.hidden !== true)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
       moreWork: baseMoreWork.filter((m) => m.published !== false),
-      certifications:
-        latestCerts !== null
-          ? latestCerts
-              .filter((c) => c.published !== false && c.hidden !== true)
-              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-          : SEED_PROFILE.certifications.filter((c) => c.published !== false && c.hidden !== true),
+      certifications: (useDbCerts ? latestCerts : SEED_PROFILE.certifications)
+        .filter((c) => c.published !== false && c.hidden !== true)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     };
     onUpdate(merged);
   };
@@ -145,6 +173,7 @@ export function subscribePublicPortfolio(
     doc(db, 'siteContent', 'public'),
     (snap) => {
       if (snap.exists()) {
+        siteExists = true;
         const d = snap.data();
         latestSite = {
           name: d.name ?? SEED_PROFILE.name,
@@ -163,15 +192,18 @@ export function subscribePublicPortfolio(
           ogImageUrl: sanitizePathOrUrl(d.ogImageUrl) || SEED_PROFILE.ogImageUrl,
           sectionVisibility: normalizeVisibility(d.sectionVisibility),
           customAskFaqs: normalizeCustomAskFaqs(d.customAskFaqs),
-          links: Array.isArray(d.links) ? d.links : SEED_PROFILE.links,
+          links: sanitizeLinks(d.links),
           experience: Array.isArray(d.experience) ? d.experience : SEED_PROFILE.experience,
           education: Array.isArray(d.education) ? d.education : SEED_PROFILE.education,
           stack: Array.isArray(d.stack) ? d.stack : SEED_PROFILE.stack,
           community: Array.isArray(d.community) ? d.community : SEED_PROFILE.community,
           faqs: Array.isArray(d.faqs) ? d.faqs : SEED_PROFILE.faqs,
           facts: Array.isArray(d.facts) ? d.facts : SEED_PROFILE.facts,
-          moreWork: Array.isArray(d.moreWork) ? d.moreWork : SEED_PROFILE.moreWork,
+          moreWork: sanitizeMoreWorkList(d.moreWork),
         };
+        emit();
+      } else {
+        siteExists = false;
         emit();
       }
     },
@@ -190,7 +222,8 @@ export function subscribePublicPortfolio(
     projectsQ,
     async (snap) => {
       if (snap.empty) {
-        latestProjects = null;
+        projectsLoaded = true;
+        latestProjects = [];
         emit();
         return;
       }
@@ -206,10 +239,10 @@ export function subscribePublicPortfolio(
           built: d.built ? String(d.built) : undefined,
           takeaway: d.takeaway ? String(d.takeaway) : undefined,
           stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
-          liveUrl: d.liveUrl ? String(d.liveUrl) : undefined,
-          codeUrl: d.codeUrl ? String(d.codeUrl) : undefined,
+          liveUrl: sanitizeUrl(d.liveUrl ? String(d.liveUrl) : '') || undefined,
+          codeUrl: sanitizeUrl(d.codeUrl ? String(d.codeUrl) : '') || undefined,
           imageId: d.imageId ? String(d.imageId) : undefined,
-          imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
+          imageUrl: sanitizeUrl(d.imageUrl ? String(d.imageUrl) : '') || undefined,
           featured: Boolean(d.featured),
           published: Boolean(d.published),
           hidden: Boolean(d.hidden),
@@ -229,6 +262,7 @@ export function subscribePublicPortfolio(
       );
 
       if (disposed) return;
+      projectsLoaded = true;
       latestProjects = items;
       emit();
     },
@@ -246,7 +280,8 @@ export function subscribePublicPortfolio(
     certsQ,
     async (snap) => {
       if (snap.empty) {
-        latestCerts = null;
+        certsLoaded = true;
+        latestCerts = [];
         emit();
         return;
       }
@@ -257,9 +292,9 @@ export function subscribePublicPortfolio(
           title: String(d.title || ''),
           issuer: String(d.issuer || ''),
           date: String(d.date || ''),
-          imageUrl: normalizeAssetImageUrl(String(d.imageUrl || '')),
+          imageUrl: sanitizeUrl(normalizeAssetImageUrl(String(d.imageUrl || ''))),
           imageId: d.imageId ? String(d.imageId) : undefined,
-          verifyUrl: String(d.verifyUrl || ''),
+          verifyUrl: sanitizeUrl(String(d.verifyUrl || '')),
           order: typeof d.order === 'number' ? d.order : 0,
           featured: typeof d.featured === 'boolean' ? d.featured : true,
           published: Boolean(d.published),
@@ -277,6 +312,7 @@ export function subscribePublicPortfolio(
       );
 
       if (disposed) return;
+      certsLoaded = true;
       latestCerts = items;
       emit();
     },
@@ -336,10 +372,10 @@ export async function loadAdminData(): Promise<{
           built: d.built ? String(d.built) : '',
           takeaway: d.takeaway ? String(d.takeaway) : '',
           stack: Array.isArray(d.stack) ? d.stack.map(String) : [],
-          liveUrl: d.liveUrl ? String(d.liveUrl) : '',
-          codeUrl: d.codeUrl ? String(d.codeUrl) : '',
+          liveUrl: sanitizeUrl(d.liveUrl ? String(d.liveUrl) : ''),
+          codeUrl: sanitizeUrl(d.codeUrl ? String(d.codeUrl) : ''),
           imageId: d.imageId ? String(d.imageId) : '',
-          imageUrl: d.imageUrl ? String(d.imageUrl) : '',
+          imageUrl: sanitizeUrl(d.imageUrl ? String(d.imageUrl) : ''),
           featured: Boolean(d.featured),
           published: Boolean(d.published),
           hidden: Boolean(d.hidden),
@@ -363,9 +399,9 @@ export async function loadAdminData(): Promise<{
           title: String(d.title || ''),
           issuer: String(d.issuer || ''),
           date: String(d.date || ''),
-          imageUrl: normalizeAssetImageUrl(String(d.imageUrl || '')),
+          imageUrl: sanitizeUrl(normalizeAssetImageUrl(String(d.imageUrl || ''))),
           imageId: d.imageId ? String(d.imageId) : '',
-          verifyUrl: String(d.verifyUrl || ''),
+          verifyUrl: sanitizeUrl(String(d.verifyUrl || '')),
           order: typeof d.order === 'number' ? d.order : 0,
           featured: typeof d.featured === 'boolean' ? d.featured : true,
           published: Boolean(d.published),

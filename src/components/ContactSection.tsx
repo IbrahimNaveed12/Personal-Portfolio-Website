@@ -162,20 +162,23 @@ export function ContactSection({ profile }: ContactSectionProps) {
                   {profile.location}
                 </span>
               </div>
-              {profile.links.map((link) => (
-                <div key={link.label} className="py-3.5 flex items-center justify-between gap-4">
-                  <span className="text-sm text-[var(--ink-muted)]">{link.label}</span>
-                  <a
-                    href={link.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 min-h-[44px] text-sm sm:text-base font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
-                  >
-                    <span>Open</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </a>
-                </div>
-              ))}
+              {profile.links
+                .map((link) => ({ ...link, safeHref: sanitizePathOrUrl(link.href) }))
+                .filter((link) => link.label && link.safeHref)
+                .map((link) => (
+                  <div key={link.label} className="py-3.5 flex items-center justify-between gap-4">
+                    <span className="text-sm text-[var(--ink-muted)]">{link.label}</span>
+                    <a
+                      href={link.safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 min-h-[44px] text-sm sm:text-base font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 whitespace-nowrap"
+                    >
+                      <span>Open</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
+                ))}
               {cvUrl && (
                 <div className="py-4">
                   <a

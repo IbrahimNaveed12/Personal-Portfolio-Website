@@ -7,6 +7,7 @@ export interface IntroAudioSession {
   activeNodes: AudioNode[];
   segmentRafId: number | null;
   segmentToken: number;
+  segmentCleanup: (() => void) | null;
 }
 
 export const VOICE_PART_A_START = 1.05;
@@ -24,6 +25,7 @@ export function createEmptyAudioSession(): IntroAudioSession {
     activeNodes: [],
     segmentRafId: null,
     segmentToken: 0,
+    segmentCleanup: null,
   };
 }
 
@@ -182,8 +184,11 @@ export function unlockIntroAudio(
       // Will seek once metadata is loaded
     }
 
+    const unlockToken = session.segmentToken;
     const playPromise = audio.play();
     const finishUnlock = () => {
+      // Do not interrupt if playVoiceSegment has already taken ownership of this element
+      if (session.segmentToken !== unlockToken) return;
       try {
         audio.pause();
         audio.currentTime = VOICE_PART_A_START;
@@ -195,7 +200,9 @@ export function unlockIntroAudio(
 
     if (playPromise) {
       playPromise.then(finishUnlock).catch(() => {
-        audio.muted = initialMuted;
+        if (session.segmentToken === unlockToken) {
+          audio.muted = initialMuted;
+        }
       });
     } else {
       finishUnlock();
@@ -337,6 +344,8 @@ export function stopVoiceSegment(session: IntroAudioSession, parkAtSec?: number)
     window.cancelAnimationFrame(session.segmentRafId);
     session.segmentRafId = null;
   }
+  session.segmentCleanup?.();
+  session.segmentCleanup = null;
   setVoiceEnvelopeGain(session, 0);
   if (session.voiceEl) {
     try {
@@ -352,7 +361,7 @@ export function stopVoiceSegment(session: IntroAudioSession, parkAtSec?: number)
 
 /**
  * Plays a bounded slice of /audio/voice.wav using currentTime seek + rAF exact boundary pause
- * and 30ms fade-in/fade-out envelopes at both cut edges to avoid clicks.
+ * (with timeupdate fallback for background-throttled tabs) and 30ms fade envelopes at cut edges.
  */
 export function playVoiceSegment(
   session: IntroAudioSession,
@@ -381,6 +390,8 @@ export function playVoiceSegment(
     window.cancelAnimationFrame(session.segmentRafId);
     session.segmentRafId = null;
   }
+  session.segmentCleanup?.();
+  session.segmentCleanup = null;
 
   const token = ++session.segmentToken;
   const { start, end, parkAfterSec, muted, onEnded, onError } = opts;
@@ -400,6 +411,12 @@ export function playVoiceSegment(
   }
 
   let endedHandled = false;
+  const detach = () => {
+    audio.removeEventListener('ended', handleNativeEnded);
+    audio.removeEventListener('error', handleNativeError);
+    audio.removeEventListener('timeupdate', handleTimeUpdate);
+  };
+
   const finish = (viaError: boolean) => {
     if (endedHandled || session.segmentToken !== token) return;
     endedHandled = true;
@@ -407,9 +424,11 @@ export function playVoiceSegment(
       window.cancelAnimationFrame(session.segmentRafId);
       session.segmentRafId = null;
     }
+    detach();
+    if (session.segmentCleanup === detach) {
+      session.segmentCleanup = null;
+    }
     setVoiceEnvelopeGain(session, 0);
-    audio.removeEventListener('ended', handleNativeEnded);
-    audio.removeEventListener('error', handleNativeError);
     try {
       audio.pause();
       if (typeof parkAfterSec === 'number') {
@@ -425,14 +444,8 @@ export function playVoiceSegment(
     }
   };
 
-  const handleNativeEnded = () => finish(false);
-  const handleNativeError = () => finish(true);
-
-  audio.addEventListener('ended', handleNativeEnded);
-  audio.addEventListener('error', handleNativeError);
-
-  const watch = () => {
-    if (endedHandled || session.segmentToken !== token) return;
+  const checkProgress = (): boolean => {
+    if (endedHandled || session.segmentToken !== token) return true;
 
     const current = audio.currentTime;
     const duration =
@@ -452,9 +465,24 @@ export function playVoiceSegment(
 
     if (audio.ended || current >= effectiveEnd - 0.008) {
       finish(false);
-      return;
+      return true;
     }
+    return false;
+  };
 
+  const handleNativeEnded = () => finish(false);
+  const handleNativeError = () => finish(true);
+  const handleTimeUpdate = () => {
+    checkProgress();
+  };
+
+  session.segmentCleanup = detach;
+  audio.addEventListener('ended', handleNativeEnded);
+  audio.addEventListener('error', handleNativeError);
+  audio.addEventListener('timeupdate', handleTimeUpdate);
+
+  const watch = () => {
+    if (checkProgress()) return;
     session.segmentRafId = window.requestAnimationFrame(watch);
   };
 
@@ -490,6 +518,8 @@ export function stopAllIntroAudio(session: IntroAudioSession): void {
     window.cancelAnimationFrame(session.segmentRafId);
     session.segmentRafId = null;
   }
+  session.segmentCleanup?.();
+  session.segmentCleanup = null;
 
   if (session.masterGain && session.ctx && session.ctx.state !== 'closed') {
     try {

@@ -1162,18 +1162,21 @@ function PublicPortfolio({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2">
-                  {profile.links.map((link) => (
-                    <a
-                      key={link.label}
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-[44px] text-sm font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 transition-colors whitespace-nowrap"
-                    >
-                      <span>{link.label}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  ))}
+                  {profile.links
+                    .map((link) => ({ ...link, safeHref: sanitizePathOrUrl(link.href) }))
+                    .filter((link) => link.label && link.safeHref)
+                    .map((link) => (
+                      <a
+                        key={link.label}
+                        href={link.safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 min-h-[44px] text-sm font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline underline-offset-4 transition-colors whitespace-nowrap"
+                      >
+                        <span>{link.label}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    ))}
                   {cvUrl && (
                     <a
                       href={cvUrl}

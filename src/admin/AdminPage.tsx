@@ -238,8 +238,13 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
 
   // Live computed stats preview right inside /admin
   const liveStats = useMemo(
-    () => computeLiveStats(site, projects.length > 0 ? projects : undefined, certs.length > 0 ? certs : undefined),
-    [site, projects, certs]
+    () =>
+      computeLiveStats(
+        site,
+        !isEmptyDb || projects.length > 0 ? projects : undefined,
+        !isEmptyDb || certs.length > 0 ? certs : undefined
+      ),
+    [site, projects, certs, isEmptyDb]
   );
 
   // Track auth state
@@ -1000,7 +1005,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     a.href = url;
     a.download = `ibrahim-portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatusMessage('Exported JSON backup.');
   };
 
