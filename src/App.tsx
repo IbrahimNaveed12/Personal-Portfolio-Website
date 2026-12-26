@@ -1456,7 +1456,7 @@ function PublicPortfolio({
         onFinish={handleIntroFinish}
       />
 
-      {/* Non-blocking Mute & Skip bar kept visible from 11.0s while Part B plays over live Hero */}
+      {/* Non-blocking Mute & Skip bar kept visible from 10.4s while Part B plays over live Hero */}
       {partBActive && !introActive && (
         <div className="pointer-events-none fixed top-16 sm:top-[4.5rem] inset-x-0 z-50 px-safe flex justify-end">
           <div className="flex items-center gap-2 pointer-events-auto">
