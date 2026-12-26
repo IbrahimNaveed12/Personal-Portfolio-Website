@@ -49,7 +49,7 @@
       name="twitter:image:alt"
       content="Muhammad Ibrahim Naveed — Full-Stack Web Developer portfolio preview"
     />
-    <meta name="theme-color" content="#F4F5F0" id="theme-color-meta" />
+    <meta name="theme-color" content="#FAFAF8" id="theme-color-meta" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -131,22 +131,8 @@
         ]
       }
     </script>
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('ibrahim-theme');
-          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
-          if (isDark) {
-            document.documentElement.classList.add('dark');
-            var meta = document.getElementById('theme-color-meta');
-            if (meta) meta.setAttribute('content', '#0C1210');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <style id="theme-tokens">__THEME_TOKENS__</style>
+    <script>/*__THEME_PREPAINT__*/</script>
   </head>
   <body>
     <div id="root"></div>

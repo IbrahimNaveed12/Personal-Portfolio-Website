@@ -6,20 +6,22 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ isDark, onToggle }: ThemeToggleProps) {
+  const label = isDark ? 'Switch to light' : 'Switch to dark';
+
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label={isDark ? 'Switch to day theme' : 'Switch to night theme'}
-      title={isDark ? 'Switch to day theme' : 'Switch to night theme'}
-      className="tactile-btn inline-flex items-center gap-2 h-10 px-3.5 text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer bg-transparent"
+      aria-label={label}
+      title={label}
+      className="tactile-btn inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2.5 sm:px-3.5 text-[11px] min-[400px]:text-xs sm:text-sm font-medium border border-[var(--rule-strong)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer bg-transparent"
     >
       {isDark ? (
-        <Sun className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
       ) : (
-        <Moon className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
       )}
-      <span>{isDark ? 'Day' : 'Night'}</span>
+      <span>{label}</span>
     </button>
   );
 }

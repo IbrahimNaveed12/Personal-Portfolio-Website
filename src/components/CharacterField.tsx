@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { buildNameGrid, type GlyphCell } from '../lib/characterShapes';
+
+import { getThemePalette } from '../lib/theme';
 
 interface Particle extends GlyphCell {
   hx: number;
@@ -13,6 +15,7 @@ interface Particle extends GlyphCell {
 
 interface CharacterFieldProps {
   isDark: boolean;
+  paused?: boolean;
   onPrintComplete?: () => void;
   scrollProgressRef?: React.MutableRefObject<number>;
   skipTrigger?: number;
@@ -22,30 +25,21 @@ const SESSION_KEY = 'ibrahim-print-played';
 const PRINT_DURATION_MS = 1350;
 
 function getThemeColors(isDark: boolean) {
-  if (isDark) {
-    return {
-      ink: '#EDF1EA',
-      accent: '#2FCB8A',
-      highlight: '#F2B134',
-      muted: 'rgba(237, 241, 234, 0.12)',
-      head: '#2FCB8A',
-      headGlow: 'rgba(47, 203, 138, 0.16)',
-      headLine: 'rgba(47, 203, 138, 0.34)',
-    };
-  }
+  const palette = getThemePalette(isDark);
   return {
-    ink: '#111A14',
-    accent: '#0B6B45',
-    highlight: '#C98A00',
-    muted: 'rgba(17, 26, 20, 0.20)',
-    head: '#0B6B45',
-    headGlow: 'rgba(11, 107, 69, 0.12)',
-    headLine: 'rgba(11, 107, 69, 0.30)',
+    ink: palette.ink,
+    accent: palette.accent,
+    highlight: palette.accent,
+    muted: palette.canvasMuted,
+    head: palette.accent,
+    headGlow: palette.headGlow,
+    headLine: palette.headLine,
   };
 }
 
 export function CharacterField({
   isDark,
+  paused = false,
   onPrintComplete,
   scrollProgressRef,
   skipTrigger = 0,
@@ -75,6 +69,7 @@ export function CharacterField({
     lastPointerTime: number;
     inView: boolean;
     tabVisible: boolean;
+    paused: boolean;
     reducedMotion: boolean;
     rafId: number | null;
     lastFrameTime: number;
@@ -102,6 +97,7 @@ export function CharacterField({
     lastPointerTime: 0,
     inView: true,
     tabVisible: true,
+    paused,
     reducedMotion: false,
     rafId: null,
     lastFrameTime: 0,
@@ -111,6 +107,7 @@ export function CharacterField({
   });
 
   const wakeLoopRef = useRef<() => void>(() => {});
+  const paintImmediateRef = useRef<() => void>(() => {});
   const finishPrintRef = useRef<() => void>(() => {});
   const onPrintCompleteRef = useRef(onPrintComplete);
   onPrintCompleteRef.current = onPrintComplete;
@@ -122,8 +119,23 @@ export function CharacterField({
     }
   }, [skipTrigger]);
 
-  // Rebuild glyph bitmap atlas when theme changes
+  // Pause or resume the canvas render loop cleanly (keeps intro match cuts zero-jank)
   useEffect(() => {
+    const s = stateRef.current;
+    s.paused = paused;
+    if (paused) {
+      if (s.rafId !== null) {
+        cancelAnimationFrame(s.rafId);
+        s.rafId = null;
+      }
+      return;
+    }
+    paintImmediateRef.current();
+    wakeLoopRef.current();
+  }, [paused]);
+
+  // Rebuild glyph bitmap atlas and paint synchronously before View Transition snapshot
+  useLayoutEffect(() => {
     const s = stateRef.current;
     s.isDark = isDark;
     if (s.width > 0 && s.height > 0) {
@@ -161,6 +173,7 @@ export function CharacterField({
         newAtlas.set(key, off);
       });
       s.atlas = newAtlas;
+      paintImmediateRef.current();
       wakeLoopRef.current();
     }
   }, [isDark]);
@@ -318,7 +331,7 @@ export function CharacterField({
 
     const renderFrame = (now: number) => {
       s.rafId = null;
-      if (!s.inView || !s.tabVisible) return;
+      if (s.paused || !s.inView || !s.tabVisible) return;
 
       const dt = Math.min(0.05, Math.max(0.001, (now - (s.lastFrameTime || now)) / 1000));
       s.lastFrameTime = now;
@@ -448,12 +461,39 @@ export function CharacterField({
       ctx.globalAlpha = 1;
 
       if (s.printActive || anyMoving || pointerFresh || scrollChanged) {
-        s.rafId = requestAnimationFrame(renderFrame);
+        if (s.rafId === null) {
+          s.rafId = requestAnimationFrame(renderFrame);
+        }
       }
     };
 
-    const wakeLoop = () => {
+    const paintStaticOnce = () => {
+      if (s.width <= 0 || s.height <= 0) return;
+      ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
+      ctx.clearRect(0, 0, s.width, s.height);
+      const pad = 2;
+      const drawW = Math.ceil(s.cellW + pad * 2);
+      const drawH = Math.ceil(s.cellH + pad * 2);
+      const particles = s.particles;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const sprite = s.atlas.get(`${p.tone}|${p.char}`);
+        if (!sprite) continue;
+        ctx.drawImage(sprite, p.hx - drawW / 2, p.hy - drawH / 2, drawW, drawH);
+      }
+    };
+
+    paintImmediateRef.current = () => {
+      if (s.paused) {
+        paintStaticOnce();
+        return;
+      }
       if (!s.inView || !s.tabVisible) return;
+      renderFrame(performance.now());
+    };
+
+    const wakeLoop = () => {
+      if (s.paused || !s.inView || !s.tabVisible) return;
       if (s.rafId === null) {
         s.lastFrameTime = performance.now();
         s.rafId = requestAnimationFrame(renderFrame);
@@ -464,13 +504,15 @@ export function CharacterField({
     // Initial layout
     layoutGrid();
 
-    if (s.reducedMotion || alreadyPlayed) {
+    if (s.reducedMotion || alreadyPlayed || s.paused) {
       s.printProgress = 1;
       s.printActive = false;
       setIsPrinting(false);
-      s.completedNotified = true;
-      onPrintCompleteRef.current?.();
-      renderFrame(performance.now());
+      if (s.reducedMotion || alreadyPlayed) {
+        s.completedNotified = true;
+        onPrintCompleteRef.current?.();
+      }
+      paintStaticOnce();
     } else {
       s.printProgress = 0;
       s.printActive = true;
@@ -485,6 +527,7 @@ export function CharacterField({
       document.fonts.ready.then(() => {
         if (fontCancelled) return;
         s.atlas = buildAtlas(s.particles, s.cellW, s.cellH, s.dpr);
+        paintImmediateRef.current();
         wakeLoop();
       });
     }
@@ -556,6 +599,7 @@ export function CharacterField({
       if (resizeTimer) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
         layoutGrid();
+        paintImmediateRef.current();
         wakeLoop();
       }, 90);
     });

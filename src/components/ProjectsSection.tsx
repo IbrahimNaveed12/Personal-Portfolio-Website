@@ -61,18 +61,6 @@ function ProjectPreviewArt({
             className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </div>
-        <div
-          aria-hidden="true"
-          className="preview-strip-overlay absolute inset-0 flex flex-col pointer-events-none"
-        >
-          {[0, 1, 2, 3, 4].map((stripIdx) => (
-            <div
-              key={stripIdx}
-              className="preview-strip flex-1 w-full bg-[var(--paper)]"
-              style={{ transformOrigin: 'right center', transform: 'scaleX(0)' }}
-            />
-          ))}
-        </div>
       </div>
     );
   }
@@ -222,26 +210,12 @@ function ProjectPreviewArt({
         <span className="font-code">{kind.toUpperCase()}</span>
       </div>
       </div>
-
-      {/* Printer-head unmasking strips (animate via transform scaleX on scroll) */}
-      <div
-        aria-hidden="true"
-        className="preview-strip-overlay absolute inset-0 flex flex-col pointer-events-none"
-      >
-        {[0, 1, 2, 3, 4].map((stripIdx) => (
-          <div
-            key={stripIdx}
-            className="preview-strip flex-1 w-full bg-[var(--paper)]"
-            style={{ transformOrigin: 'right center', transform: 'scaleX(0)' }}
-          />
-        ))}
-      </div>
     </div>
   );
 }
 
 export function ProjectsSection({ featured, moreWork, surface = 'paper' }: ProjectsSectionProps) {
-  const sectionBg = surface === 'band' ? 'bg-[var(--band)] band-ledger' : 'bg-[var(--paper)]';
+  const sectionBg = surface === 'band' ? 'bg-[var(--band)]' : 'bg-[var(--paper)]';
   const cardBg = surface === 'band' ? 'bg-[var(--paper)]' : 'bg-[var(--band)]';
   const sectionRef = useRef<HTMLElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
@@ -258,14 +232,17 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
   const moreWorkKey = moreWork.map((m) => m.id).join('|');
 
   // Scroll choreography:
-  // - Desktop (>=768px): keeps existing GSAP card entrance + strip unmasking + sticky stacking.
-  // - Mobile (<768px): dedicated CSS transform+opacity reveal (threshold 0.08), staggered inner
-  //   elements, and 60fps requestAnimationFrame parallax/scale zoom on previews.
+  // - All viewports: one-shot cut-out clip-path reveal on project images/previews.
+  // - Desktop (>=768px): keeps sticky stacking cards + GSAP card entrance.
+  // - Mobile (<768px): transform+opacity reveal + inner stagger + 60fps parallax on previews.
   useEffect(() => {
     const section = sectionRef.current;
     if (!section) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       section.classList.remove('projects-mobile-motion');
+      section.querySelectorAll<HTMLElement>('.project-sheet-item').forEach((sheet) => {
+        sheet.dataset.reveal = 'true';
+      });
       return;
     }
     if (typeof IntersectionObserver === 'undefined') return;
@@ -277,6 +254,32 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
       cleanupMode?.();
       cleanupMode = null;
 
+      // Single cut-out reveal once on scroll for project preview panels (phone & desktop)
+      const seenPreviews = new WeakSet<Element>();
+      const previewObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting || seenPreviews.has(entry.target)) return;
+            seenPreviews.add(entry.target);
+            previewObserver.unobserve(entry.target);
+            gsap.fromTo(
+              entry.target,
+              { clipPath: 'inset(10% 8% 10% 8%)' },
+              {
+                clipPath: 'inset(0% 0% 0% 0%)',
+                duration: 0.6,
+                ease: 'power3.out',
+                clearProps: 'clipPath',
+              }
+            );
+          });
+        },
+        { threshold: 0.04, rootMargin: '0px 0px 20px 0px' }
+      );
+      section
+        .querySelectorAll<HTMLElement>('.project-preview-box')
+        .forEach((box) => previewObserver.observe(box));
+
       if (mobileMq.matches) {
         section.classList.add('projects-mobile-motion');
         const sheets = Array.from(section.querySelectorAll<HTMLElement>('.project-sheet-item'));
@@ -286,13 +289,19 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
         const rows = Array.from(section.querySelectorAll<HTMLElement>('.project-more-row'));
         const seenRows = new WeakSet<Element>();
 
-        // Prepare initial reveal state (only already-visible cards skip waiting for scroll)
+        // Prepare initial reveal state cleanly (never leave cards stuck hidden)
+        const revealIfVisible = (sheet: HTMLElement) => {
+          const rect = sheet.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 0.96 && rect.bottom > -40) {
+            sheet.dataset.reveal = 'true';
+            return true;
+          }
+          return false;
+        };
+
         sheets.forEach((sheet) => {
           if (sheet.dataset.reveal === 'true') return;
-          const rect = sheet.getBoundingClientRect();
-          if (rect.top < window.innerHeight * 0.85 && rect.bottom > 0) {
-            sheet.dataset.reveal = 'true';
-          } else {
+          if (!revealIfVisible(sheet)) {
             sheet.dataset.reveal = 'false';
           }
         });
@@ -306,7 +315,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
               mobileCardObserver.unobserve(el);
             });
           },
-          { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+          { threshold: 0.02, rootMargin: '0px 0px 60px 0px' }
         );
 
         sheets.forEach((sheet) => {
@@ -335,7 +344,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
               );
             });
           },
-          { threshold: 0.05 }
+          { threshold: 0.02 }
         );
         rows.forEach((row) => rowObserver.observe(row));
 
@@ -345,6 +354,15 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
           rafId = 0;
           const vh = window.innerHeight || 1;
           const vCenter = vh * 0.5;
+
+          // Safety sweep ensures fast scrolls never skip reveal
+          for (let i = 0; i < sheets.length; i += 1) {
+            if (sheets[i].dataset.reveal !== 'true') {
+              if (revealIfVisible(sheets[i])) {
+                mobileCardObserver.unobserve(sheets[i]);
+              }
+            }
+          }
 
           for (let i = 0; i < parallaxTargets.length; i += 1) {
             const target = parallaxTargets[i];
@@ -374,6 +392,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
         window.addEventListener('resize', scheduleParallax, { passive: true });
 
         cleanupMode = () => {
+          previewObserver.disconnect();
           mobileCardObserver.disconnect();
           rowObserver.disconnect();
           window.removeEventListener('scroll', scheduleParallax);
@@ -386,14 +405,13 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
         return;
       }
 
-      // Desktop (>= 768px): keep original GSAP choreography intact
+      // Desktop (>= 768px): keep sticky stacking cards + GSAP card entrance
       section.classList.remove('projects-mobile-motion');
       section.querySelectorAll<HTMLElement>('.project-sheet-item').forEach((sheet) => {
         delete sheet.dataset.reveal;
       });
 
       const seenCards = new WeakSet<Element>();
-      const seenPreviews = new WeakSet<Element>();
       const seenRows = new WeakSet<Element>();
 
       const cardObserver = new IntersectionObserver(
@@ -415,30 +433,7 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
             );
           });
         },
-        { threshold: 0.08, rootMargin: '0px 0px -2% 0px' }
-      );
-
-      const previewObserver = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting || seenPreviews.has(entry.target)) return;
-            seenPreviews.add(entry.target);
-            previewObserver.unobserve(entry.target);
-            const strips = entry.target.querySelectorAll<HTMLElement>('.preview-strip');
-            if (!strips.length) return;
-            gsap.fromTo(
-              strips,
-              { scaleX: 1 },
-              {
-                scaleX: 0,
-                duration: 0.55,
-                stagger: 0.055,
-                ease: 'power3.out',
-              }
-            );
-          });
-        },
-        { threshold: 0.05, rootMargin: '0px 0px -2% 0px' }
+        { threshold: 0.04, rootMargin: '0px 0px -2% 0px' }
       );
 
       const rowObserver = new IntersectionObserver(
@@ -461,16 +456,15 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
             );
           });
         },
-        { threshold: 0.05 }
+        { threshold: 0.04 }
       );
 
       section.querySelectorAll<HTMLElement>('.project-sheet-item').forEach((s) => cardObserver.observe(s));
-      section.querySelectorAll<HTMLElement>('.project-preview-box').forEach((b) => previewObserver.observe(b));
       section.querySelectorAll<HTMLElement>('.project-more-row').forEach((r) => rowObserver.observe(r));
 
       cleanupMode = () => {
-        cardObserver.disconnect();
         previewObserver.disconnect();
+        cardObserver.disconnect();
         rowObserver.disconnect();
       };
     };
@@ -542,15 +536,6 @@ export function ProjectsSection({ featured, moreWork, surface = 'paper' }: Proje
       ref={sectionRef}
       className={`relative w-full ${sectionBg} overflow-x-clip scroll-mt-16`}
     >
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-      />
-
       <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-10 sm:pb-14 border-b border-[var(--rule-strong)]">

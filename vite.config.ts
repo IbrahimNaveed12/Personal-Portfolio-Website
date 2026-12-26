@@ -3,12 +3,49 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {
+  THEME_PALETTE,
+  THEME_STORAGE_KEY,
+  buildThemeCssVarsBlock,
+} from './src/lib/theme';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'inject-theme-palette',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            const css = `:root {\n  ${buildThemeCssVarsBlock(THEME_PALETTE.light)}\n}\n.dark {\n  ${buildThemeCssVarsBlock(THEME_PALETTE.dark)}\n}`;
+            const prePaint = `(function () {
+        try {
+          var saved = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          var meta = document.getElementById('theme-color-meta');
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            if (meta) meta.setAttribute('content', ${JSON.stringify(THEME_PALETTE.dark.bg)});
+          } else {
+            document.documentElement.classList.remove('dark');
+            if (meta) meta.setAttribute('content', ${JSON.stringify(THEME_PALETTE.light.bg)});
+          }
+        } catch (e) {}
+      })();`;
+            return html
+              .replace(
+                '<meta name="theme-color" content="#FAFAF8" id="theme-color-meta" />',
+                `<meta name="theme-color" content="${THEME_PALETTE.light.bg}" id="theme-color-meta" />`
+              )
+              .replace('__THEME_TOKENS__', css)
+              .replace('/*__THEME_TOKENS__*/', css)
+              .replace('/*__THEME_PREPAINT__*/', prePaint);
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

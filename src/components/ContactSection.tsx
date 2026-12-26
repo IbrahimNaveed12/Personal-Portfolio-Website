@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, Check, Copy, FileDown, Mail, MessageSquare } from 'lucide-react';
 import type { ProfileSeed } from '../data/seed';
-import { sanitizePathOrUrl } from '../lib/portfolioService';
+import { sanitizePathOrUrl } from '../lib/url';
 import { MagneticAction } from './MagneticButton';
 
 interface ContactSectionProps {
@@ -105,17 +105,8 @@ export function ContactSection({ profile }: ContactSectionProps) {
   return (
     <section
       id="contact"
-      className="relative w-full bg-[var(--band)] band-ledger overflow-x-clip scroll-mt-16"
+      className="relative w-full bg-[var(--band)] overflow-x-clip scroll-mt-16"
     >
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-      />
-
       <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28 pb-24 sm:pb-28">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           {/* Left: Heading + direct links */}

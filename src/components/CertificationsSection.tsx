@@ -17,7 +17,7 @@ export function CertificationsSection({
   surface = 'band',
   excludeIds = [],
 }: CertificationsSectionProps) {
-  const sectionBg = surface === 'band' ? 'bg-[var(--band)] band-ledger' : 'bg-[var(--paper)]';
+  const sectionBg = surface === 'band' ? 'bg-[var(--band)]' : 'bg-[var(--paper)]';
   const cardBg = surface === 'band' ? 'bg-[var(--paper)]' : 'bg-[var(--band)]';
   const published = items
     .filter((item) => item.published && item.hidden !== true && !excludeIds.includes(item.id))
@@ -218,15 +218,6 @@ export function CertificationsSection({
       id="certifications"
       className={`relative w-full ${sectionBg} overflow-x-clip scroll-mt-16`}
     >
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-      />
-
       <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-10 border-b border-[var(--rule-strong)]">
           <div className="space-y-3">

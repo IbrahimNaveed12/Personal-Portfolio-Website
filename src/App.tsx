@@ -1,11 +1,12 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Flip } from 'gsap/Flip';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import Lenis from 'lenis';
-import { ArrowDown, ArrowUpRight, FileDown, Mail, Maximize2, Menu, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, FileDown, Mail, Maximize2, Menu, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SEED_PROFILE,
   computeLiveStats,
@@ -13,25 +14,61 @@ import {
   type CertificationItem,
   type ProfileSeed,
 } from './data/seed';
-import { sanitizePathOrUrl, subscribePublicPortfolio } from './lib/portfolioService';
+import { applyThemeToDocument, THEME_STORAGE_KEY } from './lib/theme';
+import { sanitizePathOrUrl } from './lib/url';
+import {
+  createEmptyAudioSession,
+  playVoiceSegment,
+  setIntroAudioMuted,
+  stopAllIntroAudio,
+  VOICE_PART_B_START,
+  type IntroAudioSession,
+} from './lib/introAudio';
 import { CharacterField } from './components/CharacterField';
 import { ThemeToggle } from './components/ThemeToggle';
+import { Signature } from './components/Signature';
+import { IntroSequence } from './components/IntroSequence';
 import { PerforationEdge } from './components/PerforationEdge';
 import { MagneticAction } from './components/MagneticButton';
-import { ProjectsSection } from './components/ProjectsSection';
-import { StackMarquee } from './components/StackMarquee';
-import { CertificateLightbox, CertificationsSection } from './components/CertificationsSection';
-import { FaqSection } from './components/FaqSection';
-import { ContactSection } from './components/ContactSection';
-import { AskPanel } from './components/AskPanel';
-import { NotFoundPage } from './components/NotFoundPage';
+import { MarkerHighlight } from './components/MarkerHighlight';
 
 const AdminPage = React.lazy(() => import('./admin/AdminPage'));
+const NotFoundPage = React.lazy(() =>
+  import('./components/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
+const ProjectsSection = React.lazy(() =>
+  import('./components/ProjectsSection').then((m) => ({ default: m.ProjectsSection }))
+);
+const StackMarquee = React.lazy(() =>
+  import('./components/StackMarquee').then((m) => ({ default: m.StackMarquee }))
+);
+const CertificationsSection = React.lazy(() =>
+  import('./components/CertificationsSection').then((m) => ({
+    default: m.CertificationsSection,
+  }))
+);
+const CertificateLightbox = React.lazy(() =>
+  import('./components/CertificationsSection').then((m) => ({
+    default: m.CertificateLightbox,
+  }))
+);
+const FaqSection = React.lazy(() =>
+  import('./components/FaqSection').then((m) => ({ default: m.FaqSection }))
+);
+const ContactSection = React.lazy(() =>
+  import('./components/ContactSection').then((m) => ({ default: m.ContactSection }))
+);
+const AskPanel = React.lazy(() =>
+  import('./components/AskPanel').then((m) => ({ default: m.AskPanel }))
+);
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, Flip, SplitText);
 
-const THEME_STORAGE_KEY = 'ibrahim-theme';
 const HERO_SESSION_KEY = 'ibrahim-print-played';
+const INTRO_SESSION_KEY = 'ibrahim-v2-intro-played';
+const INTRO_MUTE_KEY = 'ibrahim-intro-muted';
+const HEADER_SIG_SCALE = 0.45;
+const HEADER_SIG_DURATION_MS = Math.ceil(3990 * HEADER_SIG_SCALE);
 
 const NAV_ITEMS: { id: string; label: string }[] = [
   { id: 'projects', label: 'Projects' },
@@ -54,14 +91,14 @@ function getInitialIsDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-/** Wraps hyphenated terms like "full-stack" so headlines never split mid-word. */
-function renderHeadline(headline: string): React.ReactNode {
+/** Highlights "full-stack" with the editorial marker wipe without changing copy or layout. */
+function renderHeadline(headline: string, highlightActive: boolean): React.ReactNode {
   const parts = headline.split(/(full-stack)/gi);
   return parts.map((part, idx) =>
     /^full-stack$/i.test(part) ? (
-      <span key={idx} className="whitespace-nowrap">
+      <MarkerHighlight key={idx} triggerMode="manual" active={highlightActive}>
         {part}
-      </span>
+      </MarkerHighlight>
     ) : (
       <React.Fragment key={idx}>{part}</React.Fragment>
     )
@@ -75,16 +112,7 @@ export default function App() {
   const [isDark, setIsDark] = useState<boolean>(getInitialIsDark);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    const meta = document.getElementById('theme-color-meta');
-    if (meta) {
-      meta.setAttribute('content', isDark ? '#0C1210' : '#F4F5F0');
-    }
+    applyThemeToDocument(isDark);
   }, [isDark]);
 
   useEffect(() => {
@@ -115,16 +143,59 @@ export default function App() {
     }
   };
 
+  const themeTransitionIdRef = useRef(0);
+
+  const commitThemeChange = (next: boolean) => {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors
+    }
+    applyThemeToDocument(next);
+    setIsDark(next);
+  };
+
   const handleToggleTheme = () => {
-    setIsDark((prev) => {
-      const next = !prev;
+    const next = !isDark;
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+        updateCallbackDone: Promise<void>;
+      };
+    };
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof doc.startViewTransition === 'function' && !prefersReduced) {
+      const transitionId = ++themeTransitionIdRef.current;
+      const root = document.documentElement;
+      root.classList.add('theme-wiping');
       try {
-        localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
+        const transition = doc.startViewTransition(() => {
+          flushSync(() => {
+            commitThemeChange(next);
+          });
+        });
+        transition.finished.finally(() => {
+          if (themeTransitionIdRef.current === transitionId) {
+            root.classList.remove('theme-wiping');
+          }
+        });
+        return;
       } catch {
-        // Ignore storage errors
+        root.classList.remove('theme-wiping');
       }
-      return next;
-    });
+    }
+
+    if (!prefersReduced) {
+      document.documentElement.classList.add('theme-crossfade');
+      window.setTimeout(() => {
+        document.documentElement.classList.remove('theme-crossfade');
+      }, 320);
+    }
+    commitThemeChange(next);
   };
 
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
@@ -146,7 +217,11 @@ export default function App() {
   }
 
   if (pathname !== '/' && pathname !== '/index.html') {
-    return <NotFoundPage onGoHome={() => navigate('/')} />;
+    return (
+      <Suspense fallback={<div className="min-h-[100svh] bg-[var(--paper)]" />}>
+        <NotFoundPage onGoHome={() => navigate('/')} />
+      </Suspense>
+    );
   }
 
   return <PublicPortfolio isDark={isDark} onToggleTheme={handleToggleTheme} />;
@@ -161,6 +236,8 @@ function PublicPortfolio({
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
+  const footerRef = useRef<HTMLElement | null>(null);
+  const headerLogoRef = useRef<HTMLAnchorElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const scrollProgressRef = useRef<number>(0);
 
@@ -168,6 +245,50 @@ function PublicPortfolio({
   const [activeOfferCert, setActiveOfferCert] = useState<CertificationItem | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolledHeader, setScrolledHeader] = useState(false);
+  const [footerSigVisible, setFooterSigVisible] = useState(false);
+  const [introActive, setIntroActive] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+    try {
+      return sessionStorage.getItem(INTRO_SESSION_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const [introMuted, setIntroMuted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem(INTRO_MUTE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [introRevealStarted, setIntroRevealStarted] = useState(false);
+  const [introRevealEnded, setIntroRevealEnded] = useState(false);
+  const [partBActive, setPartBActive] = useState(false);
+  const [heroHighlightActive, setHeroHighlightActive] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  });
+  const [headerSigRunId, setHeaderSigRunId] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
+    try {
+      // Write on page load only when intro is not playing; otherwise appear already drawn
+      return sessionStorage.getItem(INTRO_SESSION_KEY) === '1' ? 1 : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const audioSessionRef = useRef<IntroAudioSession>(createEmptyAudioSession());
+  const heroHighlightTimerRef = useRef<number | null>(null);
+  const headerSigBusyRef = useRef<boolean>(headerSigRunId > 0);
+  const headerSigTimerRef = useRef<number | null>(null);
+  const themeSigTimerRef = useRef<number | null>(null);
+  const prevIsDarkRef = useRef<boolean>(isDark);
+  const introMutedRef = useRef<boolean>(introMuted);
+  introMutedRef.current = introMuted;
+
   const [skipTrigger, setSkipTrigger] = useState(0);
   const [showSkip, setShowSkip] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -178,6 +299,194 @@ function PublicPortfolio({
       return false;
     }
   });
+
+  const triggerHeaderSignature = () => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (introActive || headerSigBusyRef.current) return;
+
+    headerSigBusyRef.current = true;
+    setHeaderSigRunId((n) => n + 1);
+    if (headerSigTimerRef.current !== null) {
+      window.clearTimeout(headerSigTimerRef.current);
+    }
+    headerSigTimerRef.current = window.setTimeout(() => {
+      headerSigBusyRef.current = false;
+      headerSigTimerRef.current = null;
+    }, HEADER_SIG_DURATION_MS + 80);
+  };
+
+  // Clear initial load busy lock once first page-load header write finishes
+  useEffect(() => {
+    if (headerSigRunId === 1 && headerSigBusyRef.current && headerSigTimerRef.current === null) {
+      headerSigTimerRef.current = window.setTimeout(() => {
+        headerSigBusyRef.current = false;
+        headerSigTimerRef.current = null;
+      }, HEADER_SIG_DURATION_MS + 80);
+    }
+  }, [headerSigRunId]);
+
+  // Write header signature once cleanly after a theme switch finishes wiping
+  useEffect(() => {
+    if (prevIsDarkRef.current === isDark) return;
+    prevIsDarkRef.current = isDark;
+    if (introActive) return;
+
+    if (themeSigTimerRef.current !== null) {
+      window.clearTimeout(themeSigTimerRef.current);
+    }
+    themeSigTimerRef.current = window.setTimeout(() => {
+      themeSigTimerRef.current = null;
+      triggerHeaderSignature();
+    }, 720);
+  }, [isDark, introActive]);
+
+  // Start hero highlight 300ms after load when intro is not playing
+  useEffect(() => {
+    if (introActive || heroHighlightActive) return;
+    heroHighlightTimerRef.current = window.setTimeout(() => {
+      setHeroHighlightActive(true);
+    }, 300);
+    return () => {
+      if (heroHighlightTimerRef.current !== null) {
+        window.clearTimeout(heroHighlightTimerRef.current);
+        heroHighlightTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Cleanup all audio & timers on unmount
+  useEffect(() => {
+    return () => {
+      stopAllIntroAudio(audioSessionRef.current);
+      if (heroHighlightTimerRef.current !== null) {
+        window.clearTimeout(heroHighlightTimerRef.current);
+      }
+      if (headerSigTimerRef.current !== null) {
+        window.clearTimeout(headerSigTimerRef.current);
+      }
+      if (themeSigTimerRef.current !== null) {
+        window.clearTimeout(themeSigTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleIntroRevealStart = () => {
+    setIntroRevealStarted(true);
+    setShowSkip(false);
+  };
+
+  const handleIntroRevealEnd = () => {
+    setIntroRevealEnded(true);
+    setSkipTrigger((n) => n + 1);
+  };
+
+  const handleIntroFinish = (skipped: boolean, withSound: boolean) => {
+    try {
+      sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    setIntroActive(false);
+    setIntroRevealStarted(false);
+    setIntroRevealEnded(false);
+    setSkipTrigger((n) => n + 1);
+    setShowSkip(false);
+
+    if (heroHighlightTimerRef.current !== null) {
+      window.clearTimeout(heroHighlightTimerRef.current);
+      heroHighlightTimerRef.current = null;
+    }
+
+    if (skipped) {
+      stopAllIntroAudio(audioSessionRef.current);
+      setPartBActive(false);
+      heroHighlightTimerRef.current = window.setTimeout(() => {
+        setHeroHighlightActive(true);
+      }, 300);
+      return;
+    }
+
+    // Intro completed naturally -> start hero marker highlight immediately + play Part B over Hero
+    setHeroHighlightActive(true);
+    if (withSound) {
+      setPartBActive(true);
+      playVoiceSegment(audioSessionRef.current, {
+        start: VOICE_PART_B_START,
+        end: null,
+        muted: introMutedRef.current,
+        onEnded: () => setPartBActive(false),
+        onError: () => setPartBActive(false),
+      });
+    }
+  };
+
+  const handleIntroFinishRef = useRef(handleIntroFinish);
+  handleIntroFinishRef.current = handleIntroFinish;
+
+  const handleToggleIntroMute = () => {
+    setIntroMuted((prev) => {
+      const next = !prev;
+      setIntroAudioMuted(audioSessionRef.current, next);
+      try {
+        localStorage.setItem(INTRO_MUTE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleStopPartB = () => {
+    stopAllIntroAudio(audioSessionRef.current);
+    setPartBActive(false);
+  };
+
+  const handleReplayIntro = () => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (heroHighlightTimerRef.current !== null) {
+      window.clearTimeout(heroHighlightTimerRef.current);
+      heroHighlightTimerRef.current = null;
+    }
+    if (headerSigTimerRef.current !== null) {
+      window.clearTimeout(headerSigTimerRef.current);
+      headerSigTimerRef.current = null;
+    }
+    if (themeSigTimerRef.current !== null) {
+      window.clearTimeout(themeSigTimerRef.current);
+      themeSigTimerRef.current = null;
+    }
+    headerSigBusyRef.current = false;
+    setHeaderSigRunId(0);
+    stopAllIntroAudio(audioSessionRef.current);
+    setPartBActive(false);
+    setHeroHighlightActive(false);
+    setIntroRevealStarted(false);
+    setIntroRevealEnded(false);
+    try {
+      sessionStorage.removeItem(INTRO_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(0, { immediate: true });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    setMobileMenuOpen(false);
+    setIntroActive(true);
+  };
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches && (introActive || partBActive)) {
+        handleIntroFinishRef.current(true, false);
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [introActive, partBActive]);
 
   const publishedExperience = useMemo(
     () => profile.experience.filter((item) => item.published !== false),
@@ -208,40 +517,73 @@ function PublicPortfolio({
     [showEducation, showCertifications]
   );
 
-  // Live Firestore sync with instant seed fallback
+  // Lazy-load Firebase Firestore sync after first paint (keeps initial JS bundle lean)
   useEffect(() => {
-    const unsubscribe = subscribePublicPortfolio((updated) => {
-      setProfile(updated);
-      if (updated.seoTitle) {
-        document.title = updated.seoTitle;
-        const ogTitle = document.querySelector('meta[property="og:title"]');
-        if (ogTitle) ogTitle.setAttribute('content', updated.seoTitle);
-        const twTitle = document.querySelector('meta[name="twitter:title"]');
-        if (twTitle) twTitle.setAttribute('content', updated.seoTitle);
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+
+    const startSync = () => {
+      import('./lib/portfolioService')
+        .then(({ subscribePublicPortfolio }) => {
+          if (cancelled) return;
+          unsubscribe = subscribePublicPortfolio((updated) => {
+            setProfile(updated);
+            if (updated.seoTitle) {
+              document.title = updated.seoTitle;
+              const ogTitle = document.querySelector('meta[property="og:title"]');
+              if (ogTitle) ogTitle.setAttribute('content', updated.seoTitle);
+              const twTitle = document.querySelector('meta[name="twitter:title"]');
+              if (twTitle) twTitle.setAttribute('content', updated.seoTitle);
+            }
+            if (updated.seoDescription) {
+              const desc = document.querySelector('meta[name="description"]');
+              if (desc) desc.setAttribute('content', updated.seoDescription);
+              const ogDesc = document.querySelector('meta[property="og:description"]');
+              if (ogDesc) ogDesc.setAttribute('content', updated.seoDescription);
+              const twDesc = document.querySelector('meta[name="twitter:description"]');
+              if (twDesc) twDesc.setAttribute('content', updated.seoDescription);
+            }
+            const rawOgImage = sanitizePathOrUrl(updated.ogImageUrl);
+            if (rawOgImage) {
+              const absoluteOgImage = rawOgImage.startsWith('/')
+                ? `https://ibrahimnaveed.dev${rawOgImage}`
+                : rawOgImage;
+              const ogImg = document.querySelector('meta[property="og:image"]');
+              if (ogImg) ogImg.setAttribute('content', absoluteOgImage);
+              const ogImgSecure = document.querySelector('meta[property="og:image:secure_url"]');
+              if (ogImgSecure) ogImgSecure.setAttribute('content', absoluteOgImage);
+              const twImg = document.querySelector('meta[name="twitter:image"]');
+              if (twImg) twImg.setAttribute('content', absoluteOgImage);
+            }
+            window.setTimeout(() => ScrollTrigger.refresh(), 80);
+          });
+        })
+        .catch((err) => {
+          console.warn('Deferred portfolio sync unavailable:', err);
+        });
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(startSync, { timeout: 1800 });
+    } else {
+      timeoutId = win.setTimeout(startSync, 120);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
       }
-      if (updated.seoDescription) {
-        const desc = document.querySelector('meta[name="description"]');
-        if (desc) desc.setAttribute('content', updated.seoDescription);
-        const ogDesc = document.querySelector('meta[property="og:description"]');
-        if (ogDesc) ogDesc.setAttribute('content', updated.seoDescription);
-        const twDesc = document.querySelector('meta[name="twitter:description"]');
-        if (twDesc) twDesc.setAttribute('content', updated.seoDescription);
-      }
-      const rawOgImage = sanitizePathOrUrl(updated.ogImageUrl);
-      if (rawOgImage) {
-        const absoluteOgImage = rawOgImage.startsWith('/')
-          ? `https://ibrahimnaveed.dev${rawOgImage}`
-          : rawOgImage;
-        const ogImg = document.querySelector('meta[property="og:image"]');
-        if (ogImg) ogImg.setAttribute('content', absoluteOgImage);
-        const ogImgSecure = document.querySelector('meta[property="og:image:secure_url"]');
-        if (ogImgSecure) ogImgSecure.setAttribute('content', absoluteOgImage);
-        const twImg = document.querySelector('meta[name="twitter:image"]');
-        if (twImg) twImg.setAttribute('content', absoluteOgImage);
-      }
-      window.setTimeout(() => ScrollTrigger.refresh(), 80);
-    });
-    return unsubscribe;
+      if (timeoutId !== undefined) win.clearTimeout(timeoutId);
+      unsubscribe?.();
+    };
   }, []);
 
   // Dismiss mobile nav on Escape
@@ -309,6 +651,30 @@ function PublicPortfolio({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Trigger footer signature write-on once scrolled into view
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el) return;
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setFooterSigVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setFooterSigVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   // GSAP scroll choreography (content always visible by default in HTML/CSS)
   useGSAP(
     () => {
@@ -343,13 +709,11 @@ function PublicPortfolio({
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         if (!playedThisSession && !midPageLoad) {
           gsap.from('.hero-copy-anim', {
-            y: 14,
-            opacity: 0,
-            duration: 0.55,
-            stagger: 0.07,
-            delay: 0.45,
+            y: 10,
+            duration: 0.45,
+            stagger: 0.06,
             ease: 'power3.out',
-            clearProps: 'transform,opacity',
+            clearProps: 'transform',
           });
         }
 
@@ -371,19 +735,23 @@ function PublicPortfolio({
           );
         }
 
+        // Identical subtle match-cut style entrance under 0.6s for all section headings
         const sectionHeadings = gsap.utils.toArray<HTMLElement>('.section-wdth-heading');
         sectionHeadings.forEach((heading) => {
           gsap.fromTo(
             heading,
-            { fontVariationSettings: "'wdth' 78" },
+            { y: 12, opacity: 0.85, fontVariationSettings: "'wdth' 76" },
             {
-              fontVariationSettings: "'wdth' 112",
-              ease: 'none',
+              y: 0,
+              opacity: 1,
+              fontVariationSettings: "'wdth' 96",
+              duration: 0.44,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
               scrollTrigger: {
                 trigger: heading,
-                start: 'top 92%',
-                end: 'top 30%',
-                scrub: 0.45,
+                start: 'top 90%',
+                once: true,
               },
             }
           );
@@ -442,18 +810,41 @@ function PublicPortfolio({
   return (
     <div ref={rootRef} className="min-h-[100svh] bg-[var(--paper)] text-[var(--ink)]">
       <header
-        className={`fixed top-0 inset-x-0 z-40 h-14 sm:h-16 px-safe flex items-center justify-between gap-4 transition-colors duration-200 ${
+        className={`fixed top-0 inset-x-0 z-40 h-14 sm:h-16 px-safe flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-200 ${
           scrolledHeader || mobileMenuOpen
             ? 'bg-[var(--paper)] border-b border-[var(--rule-strong)]'
             : 'bg-[var(--paper)]/90 border-b border-transparent'
         }`}
       >
         <a
+          ref={headerLogoRef}
           href="#top"
-          onClick={(e) => handleSmoothAnchor(e, 'top')}
-          className="font-display font-bold text-base sm:text-lg tracking-tight text-[var(--ink)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 min-h-[44px] inline-flex items-center"
+          onClick={(e) => {
+            handleSmoothAnchor(e, 'top');
+            triggerHeaderSignature();
+          }}
+          onMouseEnter={() => {
+            if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+              triggerHeaderSignature();
+            }
+          }}
+          aria-label="Muhammad Ibrahim Naveed — Back to top"
+          className={`min-h-[44px] min-w-0 max-w-[calc(100vw-214px)] sm:max-w-none inline-flex items-center shrink transition-opacity ${
+            introActive && !introRevealStarted
+              ? 'opacity-0 pointer-events-none'
+              : 'hover:opacity-80'
+          }`}
         >
-          Ibrahim Naveed
+          <Signature
+            key={headerSigRunId > 0 ? `header-sig-${headerSigRunId}` : 'header-sig-static'}
+            mode={headerSigRunId > 0 ? 'animated' : 'static'}
+            playing={true}
+            durationScale={HEADER_SIG_SCALE}
+            decorative
+            strokeWidth={6.8}
+            className="h-12 w-auto max-w-full"
+          />
+          <span className="sr-only">Ibrahim Naveed</span>
         </a>
 
         <nav
@@ -472,7 +863,7 @@ function PublicPortfolio({
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />
           <button
             type="button"
@@ -517,19 +908,12 @@ function PublicPortfolio({
         {/* 1. HERO */}
         <section
           ref={heroRef}
-          className="relative min-h-[100svh] w-full flex flex-col justify-end bg-[var(--paper)] printout-bands overflow-x-clip"
+          className="relative min-h-[100svh] w-full flex flex-col justify-end bg-[var(--paper)] overflow-x-clip"
         >
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none z-10"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none z-10"
-          />
 
           <CharacterField
             isDark={isDark}
+            paused={introActive && !introRevealEnded}
             scrollProgressRef={scrollProgressRef}
             skipTrigger={skipTrigger}
             onPrintComplete={() => setShowSkip(false)}
@@ -547,7 +931,7 @@ function PublicPortfolio({
                   <span>{profile.status}</span>
                 </p>
 
-                {showSkip && (
+                {showSkip && !introActive && (
                   <button
                     type="button"
                     onClick={handleSkipPrint}
@@ -566,7 +950,7 @@ function PublicPortfolio({
                 }}
               >
                 <span className="sr-only">{profile.name} — </span>
-                {renderHeadline(profile.headline)}
+                {renderHeadline(profile.headline, heroHighlightActive)}
               </h1>
 
               <div className="hero-copy-anim mt-5 sm:mt-7 grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-end">
@@ -606,11 +990,13 @@ function PublicPortfolio({
         <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
 
         {/* 2. PROJECTS — lead with shipped work */}
-        <ProjectsSection
-          featured={profile.featuredProjects}
-          moreWork={profile.moreWork}
-          surface="band"
-        />
+        <Suspense fallback={<div id="projects" className="min-h-[420px] bg-[var(--band)]" />}>
+          <ProjectsSection
+            featured={profile.featuredProjects}
+            moreWork={profile.moreWork}
+            surface="band"
+          />
+        </Suspense>
 
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
 
@@ -755,16 +1141,8 @@ function PublicPortfolio({
         {/* 4. ABOUT ME — live auto-updating stats synced from Firestore */}
         <section
           id="about"
-          className="relative w-full bg-[var(--band)] band-ledger overflow-x-clip scroll-mt-16"
+          className="relative w-full bg-[var(--band)] overflow-x-clip scroll-mt-16"
         >
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-          />
 
           <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
@@ -776,7 +1154,7 @@ function PublicPortfolio({
                     fontVariationSettings: "'wdth' 96",
                   }}
                 >
-                  About Me
+                  About <MarkerHighlight>Me</MarkerHighlight>
                 </h2>
 
                 <p className="text-lg sm:text-[1.2rem] text-[var(--ink)] leading-[1.65] max-w-[54ch]">
@@ -942,11 +1320,13 @@ function PublicPortfolio({
               fromBg={showEducation ? 'var(--paper)' : 'var(--band)'}
               toBg="var(--band)"
             />
-            <CertificationsSection
-              items={profile.certifications}
-              surface="band"
-              excludeIds={jamwahOfferCert ? [jamwahOfferCert.id] : []}
-            />
+            <Suspense fallback={<div id="certifications" className="min-h-[320px] bg-[var(--band)]" />}>
+              <CertificationsSection
+                items={profile.certifications}
+                surface="band"
+                excludeIds={jamwahOfferCert ? [jamwahOfferCert.id] : []}
+              />
+            </Suspense>
           </>
         )}
 
@@ -962,23 +1342,17 @@ function PublicPortfolio({
         />
 
         {/* 7. STACK */}
-        <StackMarquee items={profile.stack} surface="paper" />
+        <Suspense fallback={<div id="stack" className="min-h-[200px] bg-[var(--paper)]" />}>
+          <StackMarquee items={profile.stack} surface="paper" />
+        </Suspense>
 
         <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
 
         {/* 8. COMMUNITY */}
         <section
           id="community"
-          className="relative w-full bg-[var(--band)] band-ledger overflow-x-clip scroll-mt-16"
+          className="relative w-full bg-[var(--band)] overflow-x-clip scroll-mt-16"
         >
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 left-2 w-5 sprocket-rail pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-0 bottom-0 right-2 w-5 sprocket-rail pointer-events-none"
-          />
 
           <div className="relative z-10 w-full max-w-[1360px] mx-auto px-safe py-20 sm:py-24 lg:py-28">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
@@ -1014,44 +1388,111 @@ function PublicPortfolio({
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
 
         {/* 9. FAQs */}
-        <FaqSection items={profile.faqs} />
+        <Suspense fallback={<div className="min-h-[240px] bg-[var(--paper)]" />}>
+          <FaqSection items={profile.faqs} />
+        </Suspense>
 
         <PerforationEdge fromBg="var(--paper)" toBg="var(--band)" />
 
         {/* 10. CONTACT */}
-        <ContactSection profile={profile} />
+        <Suspense fallback={<div id="contact" className="min-h-[320px] bg-[var(--band)]" />}>
+          <ContactSection profile={profile} />
+        </Suspense>
 
         <PerforationEdge fromBg="var(--band)" toBg="var(--paper)" />
       </main>
 
-      <footer className="bg-[var(--paper)] px-safe pt-8 pb-24 sm:pb-20">
-        <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-[var(--ink-muted)]">
-          <p>
-            <span>© 2026 {profile.name}</span>
-            <span aria-hidden="true" className="mx-2">·</span>
-            <span>{profile.location}</span>
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <a
-              href={`mailto:${profile.email}`}
-              className="min-h-[44px] inline-flex items-center hover:text-[var(--accent)] transition-colors whitespace-nowrap"
-            >
-              {profile.email}
-            </a>
-            <a
-              href="#top"
-              onClick={(e) => handleSmoothAnchor(e, 'top')}
-              className="min-h-[44px] inline-flex items-center hover:text-[var(--ink)] transition-colors whitespace-nowrap"
-            >
-              Back to top
-            </a>
+      <footer ref={footerRef} className="bg-[var(--paper)] px-safe pt-10 pb-24 sm:pb-20">
+        <div className="max-w-[1360px] mx-auto space-y-6">
+          <div className="flex items-center justify-between gap-4 pb-6 border-b border-[var(--rule)]">
+            <Signature
+              mode="animated"
+              playing={footerSigVisible}
+              className="h-14 sm:h-16 w-auto"
+              ariaLabel="Muhammad Ibrahim Naveed handwritten signature"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-[var(--ink-muted)]">
+            <p>
+              <span>© 2026 {profile.name}</span>
+              <span aria-hidden="true" className="mx-2">·</span>
+              <span>{profile.location}</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <a
+                href={`mailto:${profile.email}`}
+                className="min-h-[44px] inline-flex items-center hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              >
+                {profile.email}
+              </a>
+              <button
+                type="button"
+                onClick={handleReplayIntro}
+                className="min-h-[44px] inline-flex items-center hover:text-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer bg-transparent"
+              >
+                Replay intro
+              </button>
+              <a
+                href="#top"
+                onClick={(e) => handleSmoothAnchor(e, 'top')}
+                className="min-h-[44px] inline-flex items-center hover:text-[var(--ink)] transition-colors whitespace-nowrap"
+              >
+                Back to top
+              </a>
+            </div>
           </div>
         </div>
       </footer>
 
-      <AskPanel profile={profile} />
+      <IntroSequence
+        active={introActive}
+        isDark={isDark}
+        audioSessionRef={audioSessionRef}
+        muted={introMuted}
+        onToggleMute={handleToggleIntroMute}
+        onRevealStart={handleIntroRevealStart}
+        onRevealEnd={handleIntroRevealEnd}
+        onFinish={handleIntroFinish}
+      />
+
+      {/* Non-blocking Mute & Skip bar kept visible from 11.0s while Part B plays over live Hero */}
+      {partBActive && !introActive && (
+        <div className="pointer-events-none fixed top-16 sm:top-[4.5rem] inset-x-0 z-50 px-safe flex justify-end">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              onClick={handleToggleIntroMute}
+              aria-label={introMuted ? 'Unmute intro audio' : 'Mute intro audio'}
+              title={introMuted ? 'Unmute' : 'Mute'}
+              className="tactile-btn inline-flex items-center gap-1.5 h-10 px-3 text-xs sm:text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)]/95 text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
+            >
+              {introMuted ? (
+                <VolumeX className="w-4 h-4 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
+              )}
+              <span>{introMuted ? 'Muted' : 'Mute'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleStopPartB}
+              className="tactile-btn inline-flex items-center h-10 px-3.5 text-xs sm:text-sm font-medium border border-[var(--rule-strong)] bg-[var(--paper)]/95 text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap"
+            >
+              Skip
+            </button>
+          </div>
+        </div>
+      )}
+
+      <Suspense fallback={null}>
+        <AskPanel profile={profile} />
+      </Suspense>
       {activeOfferCert && (
-        <CertificateLightbox cert={activeOfferCert} onClose={() => setActiveOfferCert(null)} />
+        <Suspense fallback={null}>
+          <CertificateLightbox cert={activeOfferCert} onClose={() => setActiveOfferCert(null)} />
+        </Suspense>
       )}
     </div>
   );

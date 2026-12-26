@@ -12,7 +12,7 @@ interface StackMarqueeProps {
  * Zero skill bars, zero percentages. Falls back to static wrapped text for reduced motion.
  */
 export function StackMarquee({ items, surface = 'band' }: StackMarqueeProps) {
-  const sectionBg = surface === 'band' ? 'bg-[var(--band)] band-ledger' : 'bg-[var(--paper)]';
+  const sectionBg = surface === 'band' ? 'bg-[var(--band)]' : 'bg-[var(--paper)]';
   const sectionRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const groupRef = useRef<HTMLDivElement | null>(null);

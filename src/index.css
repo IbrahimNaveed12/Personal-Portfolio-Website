@@ -1,52 +1,11 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Day theme: cool-neutral off-white paper, deep emerald primary accent, amber highlight (fills only, never small text). Zero pink/coral/red anywhere. */
+/* Palette tokens are injected from src/lib/theme.ts (single source of truth) into index.html. */
 :root {
-  --paper: #F4F5F0;
-  --band: #E7EAE0;
-  --ink: #111A14;
-  --ink-muted: #4B574F;
-  --rule: rgba(17, 26, 20, 0.14);
-  --rule-strong: rgba(17, 26, 20, 0.30);
-  --accent: #0B6B45;
-  --accent-hover: #085436;
-  --accent-ink: #F4F5F0;
-  --highlight: #C98A00;
-  --highlight-ink: #111A14;
-  --sprocket-hole: rgba(17, 26, 20, 0.12);
-  --paper-stripe: rgba(231, 234, 224, 0.56);
-  --paper-line: rgba(17, 26, 20, 0.05);
-  --canvas-ink: #111A14;
-  --canvas-muted: rgba(17, 26, 20, 0.22);
-  --canvas-accent: #0B6B45;
-  --canvas-highlight: #C98A00;
-
   --font-display: 'Anybody', system-ui, -apple-system, sans-serif;
   --font-body: 'Atkinson Hyperlegible Next', system-ui, -apple-system, sans-serif;
   --font-mono: 'Martian Mono', ui-monospace, SFMono-Regular, monospace;
-}
-
-/* Dark theme: deep charcoal-forest paper, emerald accent, amber secondary accent. */
-.dark {
-  --paper: #0C1210;
-  --band: #151E1A;
-  --ink: #EDF1EA;
-  --ink-muted: #9DACA3;
-  --rule: rgba(237, 241, 234, 0.14);
-  --rule-strong: rgba(237, 241, 234, 0.30);
-  --accent: #2FCB8A;
-  --accent-hover: #44D89B;
-  --accent-ink: #07110D;
-  --highlight: #F2B134;
-  --highlight-ink: #07110D;
-  --sprocket-hole: rgba(237, 241, 234, 0.12);
-  --paper-stripe: rgba(21, 30, 26, 0.56);
-  --paper-line: rgba(237, 241, 234, 0.05);
-  --canvas-ink: #EDF1EA;
-  --canvas-muted: rgba(237, 241, 234, 0.12);
-  --canvas-accent: #2FCB8A;
-  --canvas-highlight: #F2B134;
 }
 
 @layer base {
@@ -66,8 +25,16 @@
     min-height: 100svh;
     overflow-x: clip;
     font-feature-settings: "kern" 1, "liga" 1;
-    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html.theme-wiping,
+  html.theme-wiping * {
+    transition: none !important;
+  }
+
+  html.theme-crossfade body {
+    transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 300ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .dark body {
@@ -95,53 +62,6 @@
 
 .font-code {
   font-family: var(--font-mono);
-}
-
-/* Continuous-feed paper horizontal bands */
-.printout-bands {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent 44px,
-    var(--paper-stripe) 44px,
-    var(--paper-stripe) 88px
-  );
-}
-
-/* Fine horizontal ledger lines */
-.band-ledger {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent 39px,
-    var(--paper-line) 39px,
-    var(--paper-line) 40px
-  );
-}
-
-/* Tractor-feed sprocket rails (desktop margins) */
-.sprocket-rail {
-  background-image: radial-gradient(
-    circle at center,
-    var(--sprocket-hole) 4.25px,
-    transparent 4.75px
-  );
-  background-size: 16px 32px;
-  background-repeat: repeat-y;
-  background-position: center 12px;
-}
-
-/* Perforated tear edge */
-.perforation-line {
-  width: 100%;
-  height: 1px;
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--rule-strong) 0px,
-    var(--rule-strong) 8px,
-    transparent 8px,
-    transparent 16px
-  );
 }
 
 /* Tactile button press feedback */
@@ -338,13 +258,8 @@ html.lenis body {
   .projects-mobile-motion .project-sheet-item[data-reveal="true"]:active {
     transform: translate3d(0, 0, 0) scale(0.985);
     border-color: var(--accent);
-    box-shadow: 0 8px 20px -10px rgba(17, 26, 20, 0.28);
+    box-shadow: var(--active-shadow);
     transition-duration: 130ms, 780ms, 130ms, 130ms;
-  }
-
-  .dark .project-sheet-item:active,
-  .dark .projects-mobile-motion .project-sheet-item[data-reveal="true"]:active {
-    box-shadow: 0 10px 24px -10px rgba(47, 203, 138, 0.32);
   }
 
   .project-preview-parallax {
@@ -353,7 +268,85 @@ html.lenis body {
   }
 }
 
+/* Signature SVG stroke write-on animation */
+.s {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: ink var(--d) ease forwards var(--w);
+}
+
+.s-waiting {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+@keyframes ink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* Marker highlight left-to-right clip-path wipe */
+.marker-highlight-fill {
+  transition: clip-path 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: clip-path;
+}
+
+/* View Transitions API: slanted pen-stroke theme wipe (~700ms) */
+::view-transition-group(root) {
+  animation-duration: 700ms;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  will-change: clip-path;
+  animation: penStrokeWipe 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes penStrokeWipe {
+  0% {
+    clip-path: polygon(-22% 0%, 0% 0%, -22% 100%, -44% 100%);
+  }
+  100% {
+    clip-path: polygon(-22% 0%, 122% 0%, 100% 100%, -44% 100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .s,
+  .s-waiting {
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    animation: none !important;
+  }
+
+  .marker-highlight-fill {
+    clip-path: inset(0 0% 0 0) !important;
+    transition: none !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
   html,
   body,
   .tactile-btn,

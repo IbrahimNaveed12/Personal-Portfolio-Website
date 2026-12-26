@@ -24,6 +24,9 @@ import {
 } from '../data/seed';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type { CompressedImage } from './imageCompressor';
+import { normalizeAssetImageUrl, sanitizePathOrUrl } from './url';
+
+export { sanitizePathOrUrl };
 
 const imageDataUrlCache = new Map<string, string>();
 
@@ -32,16 +35,6 @@ function sanitizeUrl(url?: string): string {
   const trimmed = url.trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/assets/')) {
-    return trimmed.slice(0, 500);
-  }
-  return '';
-}
-
-export function sanitizePathOrUrl(url?: string): string {
-  if (!url) return '';
-  const trimmed = url.trim();
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed) || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
     return trimmed.slice(0, 500);
   }
   return '';
@@ -264,7 +257,7 @@ export function subscribePublicPortfolio(
           title: String(d.title || ''),
           issuer: String(d.issuer || ''),
           date: String(d.date || ''),
-          imageUrl: String(d.imageUrl || ''),
+          imageUrl: normalizeAssetImageUrl(String(d.imageUrl || '')),
           imageId: d.imageId ? String(d.imageId) : undefined,
           verifyUrl: String(d.verifyUrl || ''),
           order: typeof d.order === 'number' ? d.order : 0,
@@ -370,7 +363,7 @@ export async function loadAdminData(): Promise<{
           title: String(d.title || ''),
           issuer: String(d.issuer || ''),
           date: String(d.date || ''),
-          imageUrl: String(d.imageUrl || ''),
+          imageUrl: normalizeAssetImageUrl(String(d.imageUrl || '')),
           imageId: d.imageId ? String(d.imageId) : '',
           verifyUrl: String(d.verifyUrl || ''),
           order: typeof d.order === 'number' ? d.order : 0,
