@@ -583,12 +583,12 @@ export function IntroSequence({
     );
     tl.to(sigSlot, { opacity: 1, duration: 0.16, ease: 'power1.out' }, 1.4);
 
-    // 4.8 - 5.2s: Soft crossfade from name + signature into match cut
+    // 4.8 - 5.2s: Clean fade out of name + signature, then fade in BUILDER (no overlap ghosting)
+    tl.to(slamInner, { opacity: 0, duration: 0.18, ease: 'power2.in' }, 4.8);
     if (cutWords[0]) {
-      tl.set(cutWords[0], { opacity: 1 }, 4.8);
+      tl.set(cutWords[0], { opacity: 1 }, 5.02);
     }
-    tl.to(slamInner, { opacity: 0, duration: 0.3, ease: 'power2.inOut' }, 4.8);
-    tl.to(cutStage, { autoAlpha: 1, duration: 0.35, ease: 'power2.inOut' }, 4.8);
+    tl.to(cutStage, { autoAlpha: 1, duration: 0.18, ease: 'power2.out' }, 5.02);
     // Hide slamLayer as soon as cutStage is opaque so slamLayer never sits behind cutoutLayer
     tl.set(slamLayer, { autoAlpha: 0 }, 5.2);
 

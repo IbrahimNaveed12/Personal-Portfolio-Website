@@ -458,7 +458,14 @@ export async function saveSiteContent(profile: ProfileSeed): Promise<void> {
       community: profile.community.slice(0, 30),
       faqs: profile.faqs.slice(0, 30),
       facts: profile.facts.slice(0, 8),
-      moreWork: profile.moreWork.slice(0, 30),
+      moreWork: (profile.moreWork || []).slice(0, 30).map((r, idx) => ({
+        id: String(r.id || `repo-${idx}`).slice(0, 80),
+        title: String(r.title || '').trim().slice(0, 140),
+        summary: String(r.summary || '').trim().slice(0, 400),
+        liveUrl: sanitizeUrl(r.liveUrl),
+        codeUrl: sanitizeUrl(r.codeUrl),
+        published: r.published !== false,
+      })),
       updatedAt: serverTimestamp(),
       updatedBy: uid,
     });

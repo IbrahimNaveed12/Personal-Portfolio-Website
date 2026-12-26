@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  GripVertical,
   Plus,
   Save,
   Trash2,
@@ -71,6 +72,131 @@ function formatSavedTime(iso: string | null): string {
   }
 }
 
+function formatAdminError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const msg = err.message.trim();
+  if (msg.startsWith('{') && msg.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(msg) as { error?: unknown; path?: unknown; operationType?: unknown };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        const raw = parsed.error.trim();
+        const pathLabel = typeof parsed.path === 'string' && parsed.path ? ` (${parsed.path})` : '';
+        if (/permission|insufficient/i.test(raw)) {
+          return `Save blocked by Firestore rules${pathLabel}. Check required fields, URLs (https://...), or sign-in status.`;
+        }
+        return `${raw}${pathLabel}`;
+      }
+    } catch {
+      // Fall through to raw message
+    }
+  }
+  return msg || fallback;
+}
+
+function isValidHttpOrAssetUrl(value?: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 500) return false;
+  return /^https?:\/\/.+/i.test(trimmed) || trimmed.startsWith('/assets/');
+}
+
+function isValidPathOrUrl(value?: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 500) return false;
+  return /^https?:\/\/.+/i.test(trimmed) || (trimmed.startsWith('/') && !trimmed.startsWith('//'));
+}
+
+function validateSiteContentForPublish(profile: ProfileSeed, stackCount: number): string | null {
+  if (!profile.name.trim()) return 'Full Name is required before publishing.';
+  if (profile.name.length > 120) return 'Full Name must be 120 characters or less.';
+  if ((profile.preferredName || '').length > 80) return 'Preferred Name must be 80 characters or less.';
+  if ((profile.role || '').length > 160) return 'Role must be 160 characters or less.';
+  if ((profile.location || '').length > 120) return 'Location must be 120 characters or less.';
+  if ((profile.status || '').length > 160) return 'Availability Status must be 160 characters or less.';
+  if (!profile.headline.trim()) return 'Hero Headline is required before publishing.';
+  if (profile.headline.length > 160) return 'Hero Headline must be 160 characters or less.';
+  if ((profile.tagline || '').length > 200) return 'Hero Tagline must be 200 characters or less.';
+  if (!profile.about.trim()) return 'About Me Copy is required before publishing.';
+  if (profile.about.length > 1500) return 'About Me Copy must be 1500 characters or less.';
+  const email = profile.email.trim();
+  if (!email || email.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return 'Please enter a valid Email Address before publishing.';
+  }
+  if (email.length > 160) return 'Email Address must be 160 characters or less.';
+  if ((profile.whatsappNumber || '').length > 32) {
+    return 'WhatsApp Number must be 32 characters or less.';
+  }
+  if (!isValidPathOrUrl(profile.cvUrl)) {
+    return 'CV / Resume URL must start with https://, http://, or / (max 500 characters).';
+  }
+  if ((profile.seoTitle || '').length > 120) return 'Site <title> must be 120 characters or less.';
+  if ((profile.seoDescription || '').length > 300) {
+    return 'Meta Description must be 300 characters or less.';
+  }
+  if (!isValidPathOrUrl(profile.ogImageUrl)) {
+    return 'Open Graph Preview Image URL must start with https://, http://, or / (max 500 characters).';
+  }
+  for (const link of profile.links) {
+    if (!isValidHttpOrAssetUrl(link.href)) {
+      return `${link.label || 'Social'} URL must start with https:// or http:// (max 500 characters).`;
+    }
+  }
+  if (stackCount > 50) return 'Stack items cannot exceed 50 entries.';
+  if (profile.experience.length > 20) return 'Experience items cannot exceed 20 entries.';
+  if (profile.education.length > 20) return 'Education items cannot exceed 20 entries.';
+  if (profile.community.length > 30) return 'Community items cannot exceed 30 entries.';
+  if (profile.faqs.length > 30) return 'FAQs cannot exceed 30 entries.';
+  if ((profile.customAskFaqs || []).length > 30) {
+    return 'Custom Ask triggers cannot exceed 30 entries.';
+  }
+  if (profile.moreWork.length > 30) return 'Additional Repos cannot exceed 30 entries.';
+  for (const repo of profile.moreWork) {
+    if (!isValidHttpOrAssetUrl(repo.liveUrl)) {
+      return `Repo "${repo.title || 'Untitled'}" Live URL must start with https:// or http://.`;
+    }
+    if (!isValidHttpOrAssetUrl(repo.codeUrl)) {
+      return `Repo "${repo.title || 'Untitled'}" Code URL must start with https:// or http://.`;
+    }
+  }
+  return null;
+}
+
+function validateProjectForSave(proj: ProjectItem): string | null {
+  if (!proj.title.trim()) return 'Project title is required before saving.';
+  if (proj.title.length > 120) return 'Project title must be 120 characters or less.';
+  if ((proj.summary || '').length > 400) return 'Project summary must be 400 characters or less.';
+  if ((proj.details || '').length > 2000) return 'Project details must be 2000 characters or less.';
+  if ((proj.problem || '').length > 1000) return 'Case study Problem must be 1000 characters or less.';
+  if ((proj.built || '').length > 1000) return 'Case study Built must be 1000 characters or less.';
+  if ((proj.takeaway || '').length > 1000) return 'Case study Takeaway must be 1000 characters or less.';
+  if (!isValidHttpOrAssetUrl(proj.liveUrl)) {
+    return 'Project Live URL must start with https:// or http:// (max 500 characters).';
+  }
+  if (!isValidHttpOrAssetUrl(proj.codeUrl)) {
+    return 'Project Code URL must start with https:// or http:// (max 500 characters).';
+  }
+  if (!isValidHttpOrAssetUrl(proj.imageUrl)) {
+    return 'Project Screenshot URL must start with https://, http://, or /assets/ (max 500 characters).';
+  }
+  if ((proj.stack || []).length > 15) return 'Project stack tags cannot exceed 15 items.';
+  return null;
+}
+
+function validateCertForSave(cert: CertificationItem): string | null {
+  if (!cert.title.trim()) return 'Certificate title is required before saving.';
+  if (cert.title.length > 180) return 'Certificate title must be 180 characters or less.';
+  if ((cert.issuer || '').length > 160) return 'Certificate issuer must be 160 characters or less.';
+  if ((cert.date || '').length > 80) return 'Certificate date must be 80 characters or less.';
+  if (!isValidHttpOrAssetUrl(cert.verifyUrl)) {
+    return 'Verification URL must start with https:// or http:// (max 500 characters).';
+  }
+  if (!isValidHttpOrAssetUrl(cert.imageUrl)) {
+    return 'Certificate Image URL must start with https://, http://, or /assets/ (max 500 characters).';
+  }
+  return null;
+}
+
 export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPageProps) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -79,9 +205,16 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
   const [busyMessage, setBusyMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [dirty, setDirty] = useState(false);
+  const [siteDirty, setSiteDirty] = useState(false);
+  const [dirtyProjectIds, setDirtyProjectIds] = useState<Record<string, true>>({});
+  const [dirtyCertIds, setDirtyCertIds] = useState<Record<string, true>>({});
   const [isEmptyDb, setIsEmptyDb] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+
+  const dirty =
+    siteDirty ||
+    Object.keys(dirtyProjectIds).length > 0 ||
+    Object.keys(dirtyCertIds).length > 0;
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
@@ -94,6 +227,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [certs, setCerts] = useState<CertificationItem[]>([]);
   const [projectPreviews, setProjectPreviews] = useState<Record<string, string>>({});
+  const [certPreviews, setCertPreviews] = useState<Record<string, string>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const isAuthorized = Boolean(
@@ -161,9 +295,11 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       setCerts(data.certifications);
       setIsEmptyDb(data.isEmptyDb);
       setLastSavedAt(data.lastSavedAt);
-      setDirty(false);
+      setSiteDirty(false);
+      setDirtyProjectIds({});
+      setDirtyCertIds({});
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to load data.');
+      setErrorMessage(formatAdminError(err, 'Failed to load data.'));
     } finally {
       setLoading(false);
     }
@@ -208,19 +344,54 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     };
   }, [projectImageKey]);
 
+  // Resolve uploaded Firestore WebP thumbnails for certificates in /admin
+  const certImageKey = certs.map((c) => `${c.id}:${c.imageId || ''}`).join('|');
+  useEffect(() => {
+    let cancelled = false;
+    const toLoad = certs.filter((c) => c.imageId && !certPreviews[c.imageId]);
+    if (toLoad.length === 0) return;
+
+    Promise.all(
+      toLoad.map(async (c) => {
+        const imgId = c.imageId as string;
+        const dataUrl = await resolveImageDataUrl(imgId);
+        return [imgId, dataUrl] as const;
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setCertPreviews((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const [imgId, dataUrl] of entries) {
+          if (dataUrl && next[imgId] !== dataUrl) {
+            next[imgId] = dataUrl;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [certImageKey]);
+
   const handleSignIn = async () => {
     setErrorMessage('');
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Sign-in failed.');
+      setErrorMessage(formatAdminError(err, 'Sign-in failed.'));
     }
   };
 
   const executeSignOut = async () => {
     setConfirmSignOutOpen(false);
     await signOut(auth);
-    setDirty(false);
+    setSiteDirty(false);
+    setDirtyProjectIds({});
+    setDirtyCertIds({});
   };
 
   const handleSignOutClick = () => {
@@ -241,34 +412,57 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       await refreshData();
       markSavedNow();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Seed import failed.');
+      setErrorMessage(formatAdminError(err, 'Seed import failed.'));
     } finally {
       setBusyMessage('');
     }
   };
 
+  const openPublishConfirm = () => {
+    setErrorMessage('');
+    const cleanedStack = stackText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const validationError = validateSiteContentForPublish(site, cleanedStack.length);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setConfirmPublishOpen(true);
+  };
+
   const handlePublishSiteContent = async () => {
     setConfirmPublishOpen(false);
-    setBusyMessage('Publishing site content…');
     setErrorMessage('');
     setStatusMessage('');
+
+    const cleanedStack = stackText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextSite: ProfileSeed = {
+      ...site,
+      stack: cleanedStack,
+    };
+    const validationError = validateSiteContentForPublish(nextSite, cleanedStack.length);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setBusyMessage('Publishing site content…');
     try {
-      const cleanedStack = stackText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const nextSite: ProfileSeed = {
-        ...site,
-        stack: cleanedStack,
-      };
       await saveSiteContent(nextSite);
       setSite(nextSite);
-      setDirty(false);
+      setSiteDirty(false);
       setIsEmptyDb(false);
       markSavedNow();
       setStatusMessage('Published site content live.');
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Publish failed.');
+      setErrorMessage(formatAdminError(err, 'Publish failed.'));
     } finally {
       setBusyMessage('');
     }
@@ -336,7 +530,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       previewKind: 'portal',
     };
     setProjects((prev) => [...prev, newProj]);
-    setDirty(true);
+    setDirtyProjectIds((prev) => ({ ...prev, [newProj.id]: true }));
   };
 
   const duplicateProject = (idx: number) => {
@@ -352,12 +546,17 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       published: false,
       hidden: false,
     };
+    const shiftedIds = projects.slice(idx + 1).map((p) => p.id);
     setProjects((prev) => {
       const copy = [...prev];
       copy.splice(idx + 1, 0, cloned);
       return copy.map((p, i) => ({ ...p, order: i }));
     });
-    setDirty(true);
+    setDirtyProjectIds((prev) => {
+      const next = { ...prev, [cloned.id]: true as const };
+      for (const id of shiftedIds) next[id] = true;
+      return next;
+    });
     setStatusMessage(
       source.imageId
         ? `Duplicated "${source.title}" as a draft. Re-upload an image if needed, then click Save project.`
@@ -370,33 +569,57 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     key: K,
     value: ProjectItem[K]
   ) => {
+    const targetId = projects[idx]?.id;
     setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, [key]: value } : p)));
-    setDirty(true);
+    if (targetId) {
+      setDirtyProjectIds((prev) => ({ ...prev, [targetId]: true }));
+    }
   };
 
   const moveProject = (from: number, to: number) => {
     if (to < 0 || to >= projects.length || from === to) return;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    const affectedIds = projects.slice(lo, hi + 1).map((p) => p.id);
     setProjects((prev) => {
       const copy = [...prev];
       const [moved] = copy.splice(from, 1);
       copy.splice(to, 0, moved);
       return copy.map((p, i) => ({ ...p, order: i }));
     });
-    setDirty(true);
+    setDirtyProjectIds((prev) => {
+      const next = { ...prev };
+      for (const id of affectedIds) next[id] = true;
+      return next;
+    });
   };
 
   const handleSaveProject = async (idx: number) => {
     const proj = projects[idx];
-    setBusyMessage(`Saving "${proj.title}"…`);
+    if (!proj) return;
     setErrorMessage('');
     setStatusMessage('');
+
+    const validationError = validateProjectForSave(proj);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setBusyMessage(`Saving "${proj.title}"…`);
     try {
       await saveProject({ ...proj, order: idx });
       markSavedNow();
       setStatusMessage(`Saved project "${proj.title}".`);
-      setDirty(false);
+      setDirtyProjectIds((prev) => {
+        if (!prev[proj.id]) return prev;
+        const next = { ...prev };
+        delete next[proj.id];
+        return next;
+      });
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save project.');
+      setErrorMessage(formatAdminError(err, 'Failed to save project.'));
     } finally {
       setBusyMessage('');
     }
@@ -422,7 +645,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
         `Uploaded compressed image (${Math.round(compressed.byteSize / 1024)} KB). Click Save project to link it.`
       );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Image upload failed.');
+      setErrorMessage(formatAdminError(err, 'Image upload failed.'));
     } finally {
       setBusyMessage('');
     }
@@ -438,6 +661,12 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       imageUrl: '',
       order: idx,
     };
+    const validationError = validateProjectForSave(updatedProj);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
 
     setBusyMessage(`Removing image from "${proj.title}"…`);
     setErrorMessage('');
@@ -460,12 +689,18 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
           return next;
         });
       }
+      setDirtyProjectIds((prev) => {
+        if (!prev[proj.id]) return prev;
+        const next = { ...prev };
+        delete next[proj.id];
+        return next;
+      });
       markSavedNow();
       setStatusMessage(
         `Removed image from "${proj.title}". The public card now falls back to its schematic preview.`
       );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to remove project image.');
+      setErrorMessage(formatAdminError(err, 'Failed to remove project image.'));
     } finally {
       setBusyMessage('');
     }
@@ -509,7 +744,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       hidden: false,
     };
     setCerts((prev) => [...prev, newCert]);
-    setDirty(true);
+    setDirtyCertIds((prev) => ({ ...prev, [newCert.id]: true }));
   };
 
   const duplicateCert = (idx: number) => {
@@ -524,12 +759,17 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       published: false,
       hidden: false,
     };
+    const shiftedIds = certs.slice(idx + 1).map((c) => c.id);
     setCerts((prev) => {
       const copy = [...prev];
       copy.splice(idx + 1, 0, cloned);
       return copy.map((c, i) => ({ ...c, order: i + 1 }));
     });
-    setDirty(true);
+    setDirtyCertIds((prev) => {
+      const next = { ...prev, [cloned.id]: true as const };
+      for (const id of shiftedIds) next[id] = true;
+      return next;
+    });
     setStatusMessage(
       source.imageId
         ? `Duplicated "${source.title}" as a draft. Re-upload an image if needed, then click Save certificate.`
@@ -542,33 +782,57 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
     key: K,
     value: CertificationItem[K]
   ) => {
+    const targetId = certs[idx]?.id;
     setCerts((prev) => prev.map((c, i) => (i === idx ? { ...c, [key]: value } : c)));
-    setDirty(true);
+    if (targetId) {
+      setDirtyCertIds((prev) => ({ ...prev, [targetId]: true }));
+    }
   };
 
   const moveCert = (from: number, to: number) => {
     if (to < 0 || to >= certs.length || from === to) return;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    const affectedIds = certs.slice(lo, hi + 1).map((c) => c.id);
     setCerts((prev) => {
       const copy = [...prev];
       const [moved] = copy.splice(from, 1);
       copy.splice(to, 0, moved);
       return copy.map((c, i) => ({ ...c, order: i + 1 }));
     });
-    setDirty(true);
+    setDirtyCertIds((prev) => {
+      const next = { ...prev };
+      for (const id of affectedIds) next[id] = true;
+      return next;
+    });
   };
 
   const handleSaveCert = async (idx: number) => {
     const cert = certs[idx];
-    setBusyMessage(`Saving "${cert.title}"…`);
+    if (!cert) return;
     setErrorMessage('');
     setStatusMessage('');
+
+    const validationError = validateCertForSave(cert);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setBusyMessage(`Saving "${cert.title}"…`);
     try {
       await saveCertification({ ...cert, order: idx + 1 });
       markSavedNow();
       setStatusMessage(`Saved certificate "${cert.title}".`);
-      setDirty(false);
+      setDirtyCertIds((prev) => {
+        if (!prev[cert.id]) return prev;
+        const next = { ...prev };
+        delete next[cert.id];
+        return next;
+      });
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save certificate.');
+      setErrorMessage(formatAdminError(err, 'Failed to save certificate.'));
     } finally {
       setBusyMessage('');
     }
@@ -589,13 +853,67 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       );
       updateCertField(idx, 'imageId', imageId);
       updateCertField(idx, 'imageUrl', '');
+      setCertPreviews((prev) => ({ ...prev, [imageId]: compressed.dataUrl }));
       setStatusMessage(
         `Uploaded certificate image (${compressed.width}×${compressed.height}, ${Math.round(
           compressed.byteSize / 1024
         )} KB). Click Save certificate to link it.`
       );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Certificate upload failed.');
+      setErrorMessage(formatAdminError(err, 'Certificate upload failed.'));
+    } finally {
+      setBusyMessage('');
+    }
+  };
+
+  const handleRemoveCertImage = async (idx: number) => {
+    const cert = certs[idx];
+    if (!cert) return;
+    const oldImageId = cert.imageId || '';
+    const updatedCert: CertificationItem = {
+      ...cert,
+      imageId: '',
+      imageUrl: '',
+      order: idx + 1,
+    };
+    const validationError = validateCertForSave(updatedCert);
+    if (validationError) {
+      setErrorMessage(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setBusyMessage(`Removing image from "${cert.title}"…`);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await saveCertification(updatedCert);
+      const stillReferenced = certs.some(
+        (c, i) => i !== idx && c.imageId && c.imageId === oldImageId
+      );
+      if (oldImageId && !stillReferenced) {
+        await deleteImageAsset(oldImageId);
+      }
+      setCerts((prev) =>
+        prev.map((c, i) => (i === idx ? { ...c, imageId: '', imageUrl: '' } : c))
+      );
+      if (oldImageId) {
+        setCertPreviews((prev) => {
+          const next = { ...prev };
+          delete next[oldImageId];
+          return next;
+        });
+      }
+      setDirtyCertIds((prev) => {
+        if (!prev[cert.id]) return prev;
+        const next = { ...prev };
+        delete next[cert.id];
+        return next;
+      });
+      markSavedNow();
+      setStatusMessage(`Removed image from "${cert.title}".`);
+    } catch (err) {
+      setErrorMessage(formatAdminError(err, 'Failed to remove certificate image.'));
     } finally {
       setBusyMessage('');
     }
@@ -615,10 +933,16 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       try {
         await deleteProject(proj.id, proj.imageId);
         setProjects((prev) => prev.filter((_, i) => i !== target.idx));
+        setDirtyProjectIds((prev) => {
+          if (!prev[proj.id]) return prev;
+          const next = { ...prev };
+          delete next[proj.id];
+          return next;
+        });
         markSavedNow();
         setStatusMessage(`Deleted project "${proj.title}".`);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to delete project.');
+        setErrorMessage(formatAdminError(err, 'Failed to delete project.'));
       } finally {
         setBusyMessage('');
       }
@@ -640,10 +964,16 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
       try {
         await deleteCertification(cert.id, cert.imageId);
         setCerts((prev) => prev.filter((_, i) => i !== target.idx));
+        setDirtyCertIds((prev) => {
+          if (!prev[cert.id]) return prev;
+          const next = { ...prev };
+          delete next[cert.id];
+          return next;
+        });
         markSavedNow();
         setStatusMessage(`Deleted certificate "${cert.title}".`);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to delete certificate.');
+        setErrorMessage(formatAdminError(err, 'Failed to delete certificate.'));
       } finally {
         setBusyMessage('');
       }
@@ -685,19 +1015,35 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
         if (Array.isArray(parsed.siteContent.stack)) {
           setStackText(parsed.siteContent.stack.join(', '));
         }
+        setSiteDirty(true);
       }
-      if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
-      if (Array.isArray(parsed.certifications)) setCerts(parsed.certifications);
-      setDirty(true);
+      if (Array.isArray(parsed.projects)) {
+        const importedProjects = parsed.projects as ProjectItem[];
+        setProjects(importedProjects);
+        const nextProjDirty: Record<string, true> = {};
+        for (const p of importedProjects) {
+          if (p?.id) nextProjDirty[p.id] = true;
+        }
+        setDirtyProjectIds(nextProjDirty);
+      }
+      if (Array.isArray(parsed.certifications)) {
+        const importedCerts = parsed.certifications as CertificationItem[];
+        setCerts(importedCerts);
+        const nextCertDirty: Record<string, true> = {};
+        for (const c of importedCerts) {
+          if (c?.id) nextCertDirty[c.id] = true;
+        }
+        setDirtyCertIds(nextCertDirty);
+      }
       setStatusMessage('Loaded JSON into editor. Review and click Publish / Save to write live.');
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Invalid JSON backup file.');
+      setErrorMessage(formatAdminError(err, 'Invalid JSON backup file.'));
     }
   };
 
   const updateSiteField = <K extends keyof ProfileSeed>(key: K, value: ProfileSeed[K]) => {
     setSite((prev) => ({ ...prev, [key]: value }));
-    setDirty(true);
+    setSiteDirty(true);
   };
 
   const visibility: SectionVisibility = {
@@ -1064,7 +1410,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     </button>
                     <button
                       type="button"
-                      onClick={() => setConfirmPublishOpen(true)}
+                      onClick={openPublishConfirm}
                       disabled={Boolean(busyMessage)}
                       className="inline-flex items-center gap-1.5 min-h-[44px] px-4 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
                     >
@@ -1182,7 +1528,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       value={stackText}
                       onChange={(e) => {
                         setStackText(e.target.value);
-                        setDirty(true);
+                        setSiteDirty(true);
                       }}
                       className="w-full p-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)] text-[var(--ink)]"
                     />
@@ -1658,12 +2004,11 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       (proj.imageId && projectPreviews[proj.imageId]) || proj.imageUrl || '';
                     const hasProjectImage = Boolean(proj.imageId || proj.imageUrl);
                     const isHidden = Boolean(proj.hidden);
+                    const isProjectDirty = Boolean(dirtyProjectIds[proj.id]);
 
                     return (
                     <div
                       key={proj.id}
-                      draggable
-                      onDragStart={() => setDragIndex(idx)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
                         if (dragIndex !== null) moveProject(dragIndex, idx);
@@ -1677,9 +2022,24 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span
+                            draggable
+                            onDragStart={() => setDragIndex(idx)}
+                            onDragEnd={() => setDragIndex(null)}
+                            aria-label={`Drag to reorder ${proj.title || 'project'}`}
+                            title="Drag to reorder"
+                            className="inline-flex items-center justify-center w-8 h-8 border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                          >
+                            <GripVertical className="w-4 h-4" aria-hidden="true" />
+                          </span>
                           <span className="font-display font-bold text-base">
                             {idx + 1}. {proj.title || 'Untitled'}
                           </span>
+                          {isProjectDirty && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 bg-[var(--highlight)] text-[var(--highlight-ink)]">
+                              Unsaved
+                            </span>
+                          )}
                           {isHidden && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink-muted)]">
                               <EyeOff className="w-3 h-3" aria-hidden="true" />
@@ -1981,7 +2341,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmPublishOpen(true)}
+                        onClick={openPublishConfirm}
                         disabled={Boolean(busyMessage)}
                         className="inline-flex items-center gap-1 min-h-[40px] px-3 text-xs font-semibold bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer"
                       >
@@ -2078,8 +2438,12 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                 )}
 
                 {certs.map((cert, idx) => {
+                  const certPreviewSrc =
+                    (cert.imageId && certPreviews[cert.imageId]) || cert.imageUrl || '';
+                  const hasCertImage = Boolean(cert.imageId || cert.imageUrl);
                   const isHidden = Boolean(cert.hidden);
                   const isFeatured = cert.featured !== false;
+                  const isCertDirty = Boolean(dirtyCertIds[cert.id]);
                   return (
                   <div
                     key={cert.id}
@@ -2094,6 +2458,11 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                         <span className="font-display font-bold text-base">
                           {idx + 1}. {cert.title || 'Untitled'}
                         </span>
+                        {isCertDirty && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 bg-[var(--highlight)] text-[var(--highlight-ink)]">
+                            Unsaved
+                          </span>
+                        )}
                         {isHidden && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink-muted)]">
                             <EyeOff className="w-3 h-3" aria-hidden="true" />
@@ -2181,14 +2550,42 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                           className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
                         />
                       </label>
-                      <label className="space-y-1 sm:col-span-2">
-                        <span className="text-xs text-[var(--ink-muted)]">Image path / URL (optional)</span>
-                        <input
-                          value={cert.imageUrl}
-                          onChange={(e) => updateCertField(idx, 'imageUrl', e.target.value)}
-                          className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
-                        />
-                      </label>
+                      <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+                        <label className="block flex-1 w-full space-y-1">
+                          <span className="text-xs text-[var(--ink-muted)]">Image path / URL (optional)</span>
+                          <input
+                            value={cert.imageUrl}
+                            onChange={(e) => updateCertField(idx, 'imageUrl', e.target.value)}
+                            placeholder="Leave blank to use uploaded WebP image"
+                            className="w-full min-h-[44px] px-3 text-base sm:text-sm bg-[var(--paper)] border border-[var(--rule-strong)]"
+                          />
+                        </label>
+
+                        {hasCertImage && (
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            {certPreviewSrc && (
+                              <div className="w-20 aspect-[4/3] border border-[var(--rule-strong)] bg-[var(--paper)] overflow-hidden shrink-0">
+                                <img
+                                  src={certPreviewSrc}
+                                  alt={`${cert.title || 'Certificate'} preview`}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveCertImage(idx)}
+                              disabled={Boolean(busyMessage)}
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs font-medium border border-[var(--rule-strong)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer whitespace-nowrap disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Remove image</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[var(--rule)]">
@@ -2328,7 +2725,7 @@ export default function AdminPage({ isDark, onToggleTheme, onGoHome }: AdminPage
                 type="button"
                 onClick={() => {
                   setPreviewOpen(false);
-                  setConfirmPublishOpen(true);
+                  openPublishConfirm();
                 }}
                 className="min-h-[44px] px-4 text-sm font-semibold bg-[var(--accent)] text-[var(--accent-ink)] cursor-pointer"
               >
